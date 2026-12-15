@@ -1,0 +1,1012 @@
+export type FloorId = 'ground' | 'upper';
+export type ViewMode = 'plan' | '3d' | 'interior' | 'exterior' | 'walk';
+
+export type WallMaterial = 'stucco' | 'brick' | 'interior' | 'teak-clad';
+export type FloorMaterial = 'wood' | 'terrazzo' | 'tile' | 'deck' | 'paver' | 'terracotta';
+
+export interface OpeningDef {
+  id: string;
+  type: 'door' | 'sliding-door' | 'window' | 'cased-opening';
+  /** Distance from (x1, z1) along the wall vector in meters */
+  offset: number;
+  width: number;
+  height: number;
+  sillHeight: number;
+  /** Door swing direction for 2D CAD arc */
+  swingDir?: 1 | -1;
+  swingSide?: 1 | -1;
+  isDouble?: boolean;
+  isMainEntry?: boolean;
+  /** Render solid teak door leaf without sidelight */
+  isSolidWood?: boolean;
+  /** Render half-glazed teak door (top glass grid + bottom wood panel) */
+  isHalfGlazed?: boolean;
+  /** Explicit bay/mullion count for windows */
+  bays?: number;
+  /** Include horizontal grille/transom muntin bars */
+  hasHorizontalBars?: boolean;
+}
+
+export interface WallDef {
+  id: string;
+  floor: FloorId;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  thickness: number;
+  height: number;
+  material: WallMaterial;
+  openings?: OpeningDef[];
+  /** Trim start/end in 3D when curved corner geometry replaces straight corner */
+  trimStart3D?: number;
+  trimEnd3D?: number;
+}
+
+export interface RoomDef {
+  id: string;
+  floor: FloorId;
+  name: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  floorMaterial: FloorMaterial;
+  labelX?: number;
+  labelZ?: number;
+}
+
+export type FurnitureType =
+  | 'sofa-l'
+  | 'armchair'
+  | 'coffee-table'
+  | 'tv-console'
+  | 'dining-table'
+  | 'kitchen-island'
+  | 'kitchen-counter'
+  | 'bed-king'
+  | 'bed-queen'
+  | 'nightstand'
+  | 'wardrobe'
+  | 'toilet'
+  | 'vanity'
+  | 'shower'
+  | 'desk'
+  | 'patio-table'
+  | 'plant'
+  | 'rug'
+  | 'suv';
+
+export interface FurnitureDef {
+  id: string;
+  floor: FloorId;
+  type: FurnitureType;
+  /** Center X in meters (plan coordinates) */
+  x: number;
+  /** Center Z in meters (plan coordinates) */
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  /** Rotation around Y in radians */
+  rotationY: number;
+  color?: string;
+}
+
+export interface StairDef {
+  id: string;
+  floor: FloorId;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  steps: number;
+  /** Direction going UP */
+  direction: 'north' | 'south';
+}
+
+export interface DimensionChain {
+  id: string;
+  floor: FloorId;
+  orientation: 'horizontal' | 'vertical';
+  /** Fixed coordinate (Z for horizontal, X for vertical) */
+  linePos: number;
+  /** Anchor coordinate on building where extension lines start */
+  anchorPos: number;
+  /** Ordered tick positions along the axis */
+  ticks: number[];
+  /** Optional overall total span [start, end] drawn slightly further out */
+  totalSpan?: [number, number];
+}
+
+export interface RoomViewPreset {
+  id: string;
+  label: string;
+  floor: FloorId;
+  /** Interior camera position (plan coords, Y = height above floor 0) */
+  cameraPos: [number, number, number];
+  /** Interior camera look-at target (plan coords) */
+  cameraTarget: [number, number, number];
+  /** Walk mode spawn (plan coords, Y = eye height) */
+  walkPos: [number, number, number];
+  /** Initial yaw in radians for Walk mode (0 = looking -Z / North) */
+  walkYaw: number;
+}
+
+export const HOUSE_META = {
+  title: 'Casa Terracotta',
+  subtitle: '2 floors · 3 bedrooms · 3 baths · 12.0 × 10.5 m',
+  plotWidth: 12.0,
+  plotDepth: 10.5,
+  groundHeight: 3.1,
+  slabThickness: 0.22,
+  upperElevation: 3.32,
+  upperHeight: 2.95,
+  centerOffset: [-6.0, 0, -5.25] as [number, number, number],
+};
+
+export const ROOMS: RoomDef[] = [
+  // Ground Floor
+  {
+    id: 'g-living',
+    floor: 'ground',
+    name: 'Living room',
+    x: 0.6,
+    z: 5.2,
+    width: 4.6,
+    depth: 3.2,
+    floorMaterial: 'wood',
+    labelX: 1.45,
+    labelZ: 5.6,
+  },
+  {
+    id: 'g-foyer',
+    floor: 'ground',
+    name: 'Entry',
+    x: 5.2,
+    z: 4.6,
+    width: 2.2,
+    depth: 2.0,
+    floorMaterial: 'terrazzo',
+    labelX: 6.3,
+    labelZ: 4.78,
+  },
+  {
+    id: 'g-kitchen',
+    floor: 'ground',
+    name: 'Kitchen',
+    x: 2.4,
+    z: 1.5,
+    width: 3.4,
+    depth: 3.7,
+    floorMaterial: 'terrazzo',
+    labelX: 4.1,
+    labelZ: 4.45,
+  },
+  {
+    id: 'g-dining',
+    floor: 'ground',
+    name: 'Dining',
+    x: 5.8,
+    z: 1.3,
+    width: 3.0,
+    depth: 2.3,
+    floorMaterial: 'wood',
+    labelX: 6.25,
+    labelZ: 3.85,
+  },
+  {
+    id: 'g-bed1',
+    floor: 'ground',
+    name: 'Bedroom 1',
+    x: 7.4,
+    z: 3.6,
+    width: 4.0,
+    depth: 3.0,
+    floorMaterial: 'wood',
+    labelX: 8.2,
+    labelZ: 4.15,
+  },
+  {
+    id: 'g-bath1',
+    floor: 'ground',
+    name: 'Bath 1',
+    x: 8.8,
+    z: 1.3,
+    width: 2.6,
+    depth: 2.3,
+    floorMaterial: 'tile',
+    labelX: 9.5,
+    labelZ: 2.42,
+  },
+  {
+    id: 'g-deck',
+    floor: 'ground',
+    name: 'Back Porch',
+    x: 0.6,
+    z: 0.0,
+    width: 4.6,
+    depth: 1.5,
+    floorMaterial: 'terracotta',
+    labelX: 2.9,
+    labelZ: 0.75,
+  },
+  {
+    id: 'g-carport',
+    floor: 'ground',
+    name: 'Carport',
+    x: 5.2,
+    z: 6.6,
+    width: 6.2,
+    depth: 3.9,
+    floorMaterial: 'paver',
+    labelX: 6.7,
+    labelZ: 8.6,
+  },
+
+  // Upper Floor
+  {
+    id: 'u-master',
+    floor: 'upper',
+    name: 'Master Suite',
+    x: 1.25,
+    z: 4.8,
+    width: 3.95,
+    depth: 3.4,
+    floorMaterial: 'wood',
+    labelX: 3.8,
+    labelZ: 7.45,
+  },
+  {
+    id: 'u-balcony',
+    floor: 'upper',
+    name: 'Arch Balcony',
+    x: 1.2,
+    z: 8.2,
+    width: 3.4,
+    depth: 1.2,
+    floorMaterial: 'deck',
+    labelX: 2.9,
+    labelZ: 8.8,
+  },
+  {
+    id: 'u-back-balcony',
+    floor: 'upper',
+    name: 'Back Balcony',
+    x: 0.6,
+    z: 0.0,
+    width: 4.6,
+    depth: 1.5,
+    floorMaterial: 'terracotta',
+    labelX: 2.9,
+    labelZ: 0.75,
+  },
+  {
+    id: 'u-gallery',
+    floor: 'upper',
+    name: 'Gallery',
+    x: 0.45,
+    z: 1.5,
+    width: 4.75,
+    depth: 1.6,
+    floorMaterial: 'wood',
+    labelX: 3.2,
+    labelZ: 2.25,
+  },
+  {
+    id: 'u-bath-master',
+    floor: 'upper',
+    name: 'Master Bath',
+    x: 2.8,
+    z: 3.1,
+    width: 2.4,
+    depth: 1.7,
+    floorMaterial: 'tile',
+    labelX: 4.0,
+    labelZ: 3.95,
+  },
+  {
+    id: 'u-bath-shared',
+    floor: 'upper',
+    name: 'Bath 2',
+    x: 5.2,
+    z: 4.8,
+    width: 2.0,
+    depth: 1.8,
+    floorMaterial: 'tile',
+    labelX: 6.2,
+    labelZ: 5.7,
+  },
+  {
+    id: 'u-bed3',
+    floor: 'upper',
+    name: 'Bedroom 3',
+    x: 5.2,
+    z: 1.3,
+    width: 5.8,
+    depth: 5.3,
+    floorMaterial: 'wood',
+    labelX: 8.4,
+    labelZ: 4.8,
+  },
+  {
+    id: 'u-terrace',
+    floor: 'upper',
+    name: 'Terrace',
+    x: 5.2,
+    z: 6.6,
+    width: 5.8,
+    depth: 1.6,
+    floorMaterial: 'deck',
+    labelX: 8.1,
+    labelZ: 7.4,
+  },
+];
+
+export const STAIRS: StairDef[] = [
+  {
+    id: 'stair-main',
+    floor: 'ground',
+    x: 0.6,
+    z: 1.8,
+    width: 1.8,
+    depth: 2.8,
+    steps: 14,
+    direction: 'north',
+  },
+  {
+    id: 'stair-upper-void',
+    floor: 'upper',
+    x: 0.6,
+    z: 3.1,
+    width: 1.8,
+    depth: 1.7,
+    steps: 8,
+    direction: 'north',
+  },
+];
+
+export const WALLS: WallDef[] = [
+  // ================= GROUND FLOOR EXTERIOR =================
+  {
+    id: 'gw-left',
+    floor: 'ground',
+    x1: 0.6,
+    z1: 1.5,
+    x2: 0.6,
+    z2: 8.4,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      { id: 'gw-left-win3', type: 'window', offset: 0.25, width: 1.4, height: 1.55, sillHeight: 0.75, bays: 3, hasHorizontalBars: true },
+      { id: 'gw-left-win2', type: 'window', offset: 1.95, width: 0.75, height: 1.3, sillHeight: 1.0, bays: 2 },
+      { id: 'gw-left-door', type: 'door', offset: 3.25, width: 0.85, height: 2.35, sillHeight: 0, swingDir: 1, swingSide: -1, isSolidWood: true },
+      { id: 'gw-left-tall2', type: 'window', offset: 4.5, width: 0.55, height: 2.05, sillHeight: 0.45, bays: 1, hasHorizontalBars: true },
+      { id: 'gw-left-tall1', type: 'window', offset: 5.85, width: 0.55, height: 2.05, sillHeight: 0.45, bays: 1, hasHorizontalBars: true },
+    ],
+  },
+  {
+    id: 'gw-porch-left',
+    floor: 'ground',
+    x1: 0.6,
+    z1: 0.0,
+    x2: 0.6,
+    z2: 1.5,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      { id: 'gw-left-util', type: 'window', offset: 1.0, width: 0.4, height: 0.42, sillHeight: 1.85, bays: 1 },
+    ],
+  },
+  {
+    id: 'gw-porch-spine',
+    floor: 'ground',
+    x1: 5.2,
+    z1: 0.0,
+    x2: 5.2,
+    z2: 1.5,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+  },
+  {
+    id: 'gw-front-left',
+    floor: 'ground',
+    x1: 0.6,
+    z1: 8.4,
+    x2: 5.2,
+    z2: 8.4,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      { id: 'gw-front-win', type: 'window', offset: 1.1, width: 2.6, height: 2.1, sillHeight: 0.35, bays: 3, hasHorizontalBars: true },
+    ],
+  },
+  {
+    id: 'gw-step-in',
+    floor: 'ground',
+    x1: 5.2,
+    z1: 8.4,
+    x2: 5.2,
+    z2: 6.6,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+  },
+  {
+    id: 'gw-front-entry',
+    floor: 'ground',
+    x1: 5.2,
+    z1: 6.6,
+    x2: 11.4,
+    z2: 6.6,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      {
+        id: 'gw-main-door',
+        type: 'door',
+        offset: 0.45,
+        width: 1.5,
+        height: 2.55,
+        sillHeight: 0,
+        swingDir: -1,
+        swingSide: -1,
+        isMainEntry: true,
+      },
+      { id: 'gw-bed1-win', type: 'window', offset: 2.6, width: 3.1, height: 2.35, sillHeight: 0.25, bays: 3 },
+    ],
+  },
+  {
+    id: 'gw-right',
+    floor: 'ground',
+    x1: 11.4,
+    z1: 6.6,
+    x2: 11.4,
+    z2: 1.3,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      { id: 'gw-right-tall', type: 'window', offset: 0.3, width: 1.05, height: 2.25, sillHeight: 0.25, bays: 2, hasHorizontalBars: true },
+      { id: 'gw-right-door', type: 'door', offset: 1.85, width: 0.85, height: 2.35, sillHeight: 0, swingDir: -1, swingSide: -1, isSolidWood: true },
+      { id: 'gw-right-win1', type: 'window', offset: 3.15, width: 0.8, height: 1.45, sillHeight: 0.85, bays: 2, hasHorizontalBars: true },
+      { id: 'gw-right-win2', type: 'window', offset: 4.3, width: 0.75, height: 1.4, sillHeight: 0.9, bays: 2 },
+    ],
+  },
+  {
+    id: 'gw-rear-brick',
+    floor: 'ground',
+    x1: 11.4,
+    z1: 1.3,
+    x2: 5.2,
+    z2: 1.3,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      { id: 'gw-bath-win', type: 'window', offset: 0.8, width: 0.8, height: 0.75, sillHeight: 1.65, bays: 2 },
+      { id: 'gw-rear-win3', type: 'window', offset: 2.7, width: 2.2, height: 1.65, sillHeight: 0.65, bays: 3, hasHorizontalBars: true },
+    ],
+  },
+  {
+    id: 'gw-rear-porch',
+    floor: 'ground',
+    x1: 5.2,
+    z1: 1.5,
+    x2: 0.6,
+    z2: 1.5,
+    thickness: 0.22,
+    height: 3.1,
+    material: 'stucco',
+    openings: [
+      { id: 'gw-porch-door', type: 'door', offset: 0.55, width: 0.85, height: 2.25, sillHeight: 0, swingDir: 1, swingSide: 1, isHalfGlazed: true },
+      { id: 'gw-porch-win', type: 'window', offset: 1.4, width: 2.2, height: 1.55, sillHeight: 0.7, bays: 3, hasHorizontalBars: true },
+    ],
+  },
+
+  // ================= GROUND FLOOR INTERIOR =================
+  {
+    id: 'gw-int-stair',
+    floor: 'ground',
+    x1: 2.4,
+    z1: 1.5,
+    x2: 2.4,
+    z2: 4.8,
+    thickness: 0.14,
+    height: 3.1,
+    material: 'interior',
+    openings: [
+      { id: 'gw-stair-open', type: 'cased-opening', offset: 2.2, width: 1.0, height: 2.4, sillHeight: 0 },
+    ],
+  },
+  {
+    id: 'gw-int-bed1-west',
+    floor: 'ground',
+    x1: 7.4,
+    z1: 3.6,
+    x2: 7.4,
+    z2: 6.6,
+    thickness: 0.14,
+    height: 3.1,
+    material: 'interior',
+    openings: [
+      {
+        id: 'gw-bed1-door',
+        type: 'door',
+        offset: 0.35,
+        width: 0.9,
+        height: 2.2,
+        sillHeight: 0,
+        swingDir: 1,
+        swingSide: 1,
+      },
+    ],
+  },
+  {
+    id: 'gw-int-bed1-north',
+    floor: 'ground',
+    x1: 7.4,
+    z1: 3.6,
+    x2: 11.4,
+    z2: 3.6,
+    thickness: 0.14,
+    height: 3.1,
+    material: 'interior',
+    openings: [
+      {
+        id: 'gw-bath1-door',
+        type: 'door',
+        offset: 1.6,
+        width: 0.8,
+        height: 2.2,
+        sillHeight: 0,
+        swingDir: -1,
+        swingSide: -1,
+      },
+    ],
+  },
+  {
+    id: 'gw-int-bath1-west',
+    floor: 'ground',
+    x1: 8.8,
+    z1: 1.3,
+    x2: 8.8,
+    z2: 3.6,
+    thickness: 0.14,
+    height: 3.1,
+    material: 'interior',
+  },
+
+  // ================= UPPER FLOOR EXTERIOR =================
+  {
+    id: 'uw-left-master',
+    floor: 'upper',
+    x1: 1.25,
+    z1: 4.6,
+    x2: 1.25,
+    z2: 8.2,
+    thickness: 0.2,
+    height: 2.95,
+    material: 'stucco',
+    openings: [
+      { id: 'uw-master-side-win', type: 'window', offset: 0.45, width: 1.55, height: 1.5, sillHeight: 0.75, bays: 3 },
+      { id: 'uw-master-arch-slot', type: 'window', offset: 2.95, width: 0.42, height: 1.65, sillHeight: 0.45, bays: 1 },
+    ],
+  },
+  {
+    id: 'uw-left-bay',
+    floor: 'upper',
+    x1: 0.45,
+    z1: 1.5,
+    x2: 0.45,
+    z2: 4.6,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'teak-clad',
+    openings: [
+      { id: 'uw-bay-win2', type: 'window', offset: 0.2, width: 0.95, height: 1.35, sillHeight: 0.75, bays: 2 },
+      { id: 'uw-bay-win3', type: 'window', offset: 1.55, width: 1.3, height: 1.35, sillHeight: 0.75, bays: 3 },
+    ],
+  },
+  {
+    id: 'uw-left-rear-cheek',
+    floor: 'upper',
+    x1: 0.6,
+    z1: 0.0,
+    x2: 0.6,
+    z2: 1.5,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'stucco',
+    openings: [
+      { id: 'uw-left-louver', type: 'window', offset: 0.7, width: 0.42, height: 0.34, sillHeight: 1.85, bays: 1 },
+    ],
+  },
+  {
+    id: 'uw-rear-gable',
+    floor: 'upper',
+    x1: 0.6,
+    z1: 1.5,
+    x2: 5.2,
+    z2: 1.5,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'stucco',
+    openings: [
+      { id: 'uw-rear-french', type: 'sliding-door', offset: 1.1, width: 2.4, height: 2.25, sillHeight: 0 },
+    ],
+  },
+  {
+    id: 'uw-master-balcony-wall',
+    floor: 'upper',
+    x1: 0.6,
+    z1: 8.2,
+    x2: 5.2,
+    z2: 8.2,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'stucco',
+    openings: [
+      {
+        id: 'uw-arch-french',
+        type: 'sliding-door',
+        offset: 1.1,
+        width: 2.4,
+        height: 2.35,
+        sillHeight: 0,
+      },
+    ],
+  },
+  {
+    id: 'uw-right-rear',
+    floor: 'upper',
+    x1: 11.0,
+    z1: 1.3,
+    x2: 5.2,
+    z2: 1.3,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'brick',
+    trimStart3D: 0.95,
+    openings: [
+      { id: 'uw-bed3-rear-win3', type: 'window', offset: 2.25, width: 1.9, height: 1.5, sillHeight: 0.8, bays: 3 },
+      { id: 'uw-bed3-rear-door', type: 'door', offset: 4.75, width: 0.8, height: 2.25, sillHeight: 0, swingDir: -1, swingSide: 1, isSolidWood: true },
+    ],
+  },
+  {
+    id: 'uw-right-east',
+    floor: 'upper',
+    x1: 11.0,
+    z1: 6.6,
+    x2: 11.0,
+    z2: 1.3,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'brick',
+    trimStart3D: 0.95,
+    trimEnd3D: 0.95,
+    openings: [
+      { id: 'uw-bed3-east-win4', type: 'window', offset: 1.0, width: 1.3, height: 1.5, sillHeight: 0.78, bays: 4 },
+      { id: 'uw-bed3-east-win1', type: 'window', offset: 2.58, width: 0.32, height: 1.45, sillHeight: 0.83, bays: 1 },
+      { id: 'uw-bed3-east-win3', type: 'window', offset: 3.18, width: 1.1, height: 1.45, sillHeight: 0.83, bays: 3 },
+    ],
+  },
+  {
+    id: 'uw-right-front',
+    floor: 'upper',
+    x1: 5.2,
+    z1: 6.6,
+    x2: 11.0,
+    z2: 6.6,
+    thickness: 0.22,
+    height: 2.95,
+    material: 'brick',
+    trimEnd3D: 0.95,
+    openings: [
+      { id: 'uw-terrace-slide', type: 'sliding-door', offset: 1.4, width: 2.6, height: 2.3, sillHeight: 0 },
+    ],
+  },
+
+  // ================= UPPER FLOOR INTERIOR =================
+  {
+    id: 'uw-spine',
+    floor: 'upper',
+    x1: 5.2,
+    z1: 0.0,
+    x2: 5.2,
+    z2: 8.2,
+    thickness: 0.16,
+    height: 2.95,
+    material: 'interior',
+    openings: [
+      {
+        id: 'uw-bed3-door',
+        type: 'door',
+        offset: 2.4,
+        width: 0.9,
+        height: 2.2,
+        sillHeight: 0,
+        swingDir: 1,
+        swingSide: -1,
+      },
+    ],
+  },
+  {
+    id: 'uw-master-north',
+    floor: 'upper',
+    x1: 1.25,
+    z1: 4.8,
+    x2: 5.2,
+    z2: 4.8,
+    thickness: 0.14,
+    height: 2.95,
+    material: 'interior',
+    openings: [
+      {
+        id: 'uw-master-door',
+        type: 'door',
+        offset: 1.85,
+        width: 0.9,
+        height: 2.2,
+        sillHeight: 0,
+        swingDir: 1,
+        swingSide: 1,
+      },
+    ],
+  },
+  {
+    id: 'uw-mbath-south',
+    floor: 'upper',
+    x1: 2.8,
+    z1: 3.1,
+    x2: 5.2,
+    z2: 3.1,
+    thickness: 0.14,
+    height: 2.95,
+    material: 'interior',
+    openings: [
+      {
+        id: 'uw-mbath-door',
+        type: 'door',
+        offset: 1.15,
+        width: 0.8,
+        height: 2.2,
+        sillHeight: 0,
+        swingDir: -1,
+        swingSide: -1,
+      },
+    ],
+  },
+  {
+    id: 'uw-mbath-west',
+    floor: 'upper',
+    x1: 2.8,
+    z1: 3.1,
+    x2: 2.8,
+    z2: 4.8,
+    thickness: 0.14,
+    height: 2.95,
+    material: 'interior',
+  },
+  {
+    id: 'uw-bath2-east',
+    floor: 'upper',
+    x1: 7.2,
+    z1: 4.8,
+    x2: 7.2,
+    z2: 6.6,
+    thickness: 0.14,
+    height: 2.95,
+    material: 'interior',
+  },
+  {
+    id: 'uw-bath2-north',
+    floor: 'upper',
+    x1: 5.2,
+    z1: 4.8,
+    x2: 7.2,
+    z2: 4.8,
+    thickness: 0.14,
+    height: 2.95,
+    material: 'interior',
+    openings: [
+      {
+        id: 'uw-sbath-door',
+        type: 'door',
+        offset: 0.85,
+        width: 0.75,
+        height: 2.2,
+        sillHeight: 0,
+        swingDir: -1,
+        swingSide: -1,
+      },
+    ],
+  },
+];
+
+export const FURNITURE: FurnitureDef[] = [
+  // Ground Living Room
+  { id: 'f-rug-living', floor: 'ground', type: 'rug', x: 3.15, z: 6.75, width: 2.3, depth: 1.9, height: 0.02, rotationY: 0 },
+  { id: 'f-sofa-l', floor: 'ground', type: 'sofa-l', x: 3.2, z: 6.2, width: 2.4, depth: 1.5, height: 0.78, rotationY: 0 },
+  { id: 'f-armchair', floor: 'ground', type: 'armchair', x: 1.55, z: 6.65, width: 0.85, depth: 0.85, height: 0.78, rotationY: 0.6 },
+  { id: 'f-coffee', floor: 'ground', type: 'coffee-table', x: 3.0, z: 7.28, width: 0.95, depth: 0.54, height: 0.38, rotationY: 0 },
+  { id: 'f-tv', floor: 'ground', type: 'tv-console', x: 3.0, z: 8.05, width: 1.8, depth: 0.42, height: 0.52, rotationY: 0 },
+  { id: 'f-plant-living', floor: 'ground', type: 'plant', x: 1.15, z: 7.95, width: 0.5, depth: 0.5, height: 1.35, rotationY: 0 },
+
+  // Ground Kitchen & Dining
+  { id: 'f-kitchen-counter', floor: 'ground', type: 'kitchen-counter', x: 2.8, z: 3.15, width: 2.6, depth: 0.65, height: 0.9, rotationY: Math.PI / 2 },
+  { id: 'f-kitchen-island', floor: 'ground', type: 'kitchen-island', x: 4.35, z: 3.15, width: 2.0, depth: 0.85, height: 0.92, rotationY: Math.PI / 2 },
+  { id: 'f-dining-table', floor: 'ground', type: 'dining-table', x: 7.25, z: 2.55, width: 1.8, depth: 1.0, height: 0.76, rotationY: 0 },
+  { id: 'f-plant-dining', floor: 'ground', type: 'plant', x: 8.35, z: 1.75, width: 0.48, depth: 0.48, height: 1.45, rotationY: 0 },
+
+  // Ground Bedroom 1 & Bath 1 (kept clear of right side door at z: 3.90..4.75)
+  { id: 'f-bed1', floor: 'ground', type: 'bed-queen', x: 9.2, z: 5.55, width: 1.7, depth: 2.1, height: 0.95, rotationY: Math.PI },
+  { id: 'f-ns1-a', floor: 'ground', type: 'nightstand', x: 8.05, z: 6.2, width: 0.45, depth: 0.4, height: 0.52, rotationY: 0 },
+  { id: 'f-ns1-b', floor: 'ground', type: 'nightstand', x: 10.35, z: 6.2, width: 0.45, depth: 0.4, height: 0.52, rotationY: 0 },
+  { id: 'f-wardrobe1', floor: 'ground', type: 'wardrobe', x: 7.85, z: 5.2, width: 0.6, depth: 1.5, height: 2.2, rotationY: 0 },
+  { id: 'f-toilet1', floor: 'ground', type: 'toilet', x: 9.3, z: 1.75, width: 0.45, depth: 0.68, height: 0.75, rotationY: 0 },
+  { id: 'f-vanity1', floor: 'ground', type: 'vanity', x: 10.2, z: 1.68, width: 1.0, depth: 0.5, height: 0.85, rotationY: 0 },
+  { id: 'f-shower1', floor: 'ground', type: 'shower', x: 10.75, z: 2.95, width: 1.05, depth: 1.1, height: 2.1, rotationY: 0 },
+
+  // Ground Rear Porch & Carport SUV
+  { id: 'f-patio', floor: 'ground', type: 'patio-table', x: 2.75, z: 0.75, width: 0.85, depth: 0.85, height: 0.74, rotationY: 0 },
+  { id: 'f-suv', floor: 'ground', type: 'suv', x: 9.3, z: 8.65, width: 1.8, depth: 3.5, height: 1.82, rotationY: 0 },
+
+  // Upper Master Suite
+  { id: 'f-rug-master', floor: 'upper', type: 'rug', x: 2.75, z: 6.4, width: 2.1, depth: 2.0, height: 0.02, rotationY: 0 },
+  { id: 'f-bed-master', floor: 'upper', type: 'bed-king', x: 2.55, z: 6.4, width: 1.9, depth: 2.1, height: 1.05, rotationY: Math.PI / 2 },
+  { id: 'f-ns-m1', floor: 'upper', type: 'nightstand', x: 1.6, z: 5.15, width: 0.45, depth: 0.4, height: 0.52, rotationY: 0 },
+  { id: 'f-ns-m2', floor: 'upper', type: 'nightstand', x: 1.6, z: 7.65, width: 0.45, depth: 0.4, height: 0.52, rotationY: 0 },
+  { id: 'f-wardrobe-m', floor: 'upper', type: 'wardrobe', x: 4.8, z: 6.0, width: 0.6, depth: 1.8, height: 2.2, rotationY: 0 },
+
+  // Upper Baths
+  { id: 'f-vanity-m', floor: 'upper', type: 'vanity', x: 3.55, z: 3.45, width: 1.05, depth: 0.5, height: 0.85, rotationY: 0 },
+  { id: 'f-toilet-m', floor: 'upper', type: 'toilet', x: 4.65, z: 3.55, width: 0.45, depth: 0.68, height: 0.75, rotationY: 0 },
+  { id: 'f-shower-m', floor: 'upper', type: 'shower', x: 3.35, z: 4.35, width: 0.95, depth: 0.85, height: 2.1, rotationY: 0 },
+
+  { id: 'f-vanity-s', floor: 'upper', type: 'vanity', x: 5.85, z: 6.25, width: 0.9, depth: 0.5, height: 0.85, rotationY: Math.PI },
+  { id: 'f-toilet-s', floor: 'upper', type: 'toilet', x: 6.75, z: 6.15, width: 0.45, depth: 0.68, height: 0.75, rotationY: Math.PI },
+  { id: 'f-shower-s', floor: 'upper', type: 'shower', x: 6.65, z: 5.3, width: 0.9, depth: 0.9, height: 2.1, rotationY: 0 },
+
+  // Upper Bedroom 3 / Studio
+  { id: 'f-bed3', floor: 'upper', type: 'bed-queen', x: 8.6, z: 2.65, width: 1.65, depth: 2.05, height: 0.95, rotationY: 0 },
+  { id: 'f-ns3', floor: 'upper', type: 'nightstand', x: 7.4, z: 1.85, width: 0.48, depth: 0.44, height: 0.52, rotationY: 0 },
+  { id: 'f-desk3', floor: 'upper', type: 'desk', x: 10.4, z: 4.9, width: 1.5, depth: 0.65, height: 0.75, rotationY: -Math.PI / 2 },
+  { id: 'f-wardrobe3', floor: 'upper', type: 'wardrobe', x: 5.6, z: 2.6, width: 0.6, depth: 1.6, height: 2.2, rotationY: 0 },
+
+  // Upper Balconies Plants
+  { id: 'f-plant-bal1', floor: 'upper', type: 'plant', x: 1.5, z: 8.85, width: 0.42, depth: 0.42, height: 1.2, rotationY: 0 },
+  { id: 'f-plant-bal2', floor: 'upper', type: 'plant', x: 4.3, z: 8.85, width: 0.42, depth: 0.42, height: 1.2, rotationY: 0 },
+  { id: 'f-plant-ter', floor: 'upper', type: 'plant', x: 10.4, z: 7.4, width: 0.48, depth: 0.48, height: 1.35, rotationY: 0 },
+];
+
+export const DIMENSION_CHAINS: DimensionChain[] = [
+  {
+    id: 'dim-g-top',
+    floor: 'ground',
+    orientation: 'horizontal',
+    linePos: -1.1,
+    anchorPos: 0.0,
+    ticks: [0.6, 5.2, 8.8, 11.4],
+    totalSpan: [0.6, 11.4],
+  },
+  {
+    id: 'dim-g-right',
+    floor: 'ground',
+    orientation: 'vertical',
+    linePos: 12.4,
+    anchorPos: 11.4,
+    ticks: [1.3, 3.6, 6.6, 10.5],
+    totalSpan: [1.3, 10.5],
+  },
+  {
+    id: 'dim-g-left',
+    floor: 'ground',
+    orientation: 'vertical',
+    linePos: -0.5,
+    anchorPos: 0.6,
+    ticks: [0.0, 1.5, 5.2, 8.4],
+    totalSpan: [0.0, 8.4],
+  },
+  {
+    id: 'dim-u-top',
+    floor: 'upper',
+    orientation: 'horizontal',
+    linePos: -1.0,
+    anchorPos: 0.0,
+    ticks: [0.6, 2.8, 5.2, 11.0],
+    totalSpan: [0.6, 11.0],
+  },
+  {
+    id: 'dim-u-right',
+    floor: 'upper',
+    orientation: 'vertical',
+    linePos: 12.1,
+    anchorPos: 11.0,
+    ticks: [1.3, 6.6, 8.2],
+    totalSpan: [1.3, 8.2],
+  },
+  {
+    id: 'dim-u-left',
+    floor: 'upper',
+    orientation: 'vertical',
+    linePos: -0.5,
+    anchorPos: 0.6,
+    ticks: [0.0, 1.5, 4.6, 8.2, 9.4],
+    totalSpan: [0.0, 9.4],
+  },
+];
+
+export const ROOM_VIEW_PRESETS: RoomViewPreset[] = [
+  {
+    id: 'living',
+    label: 'Living room',
+    floor: 'ground',
+    cameraPos: [4.7, 1.65, 5.2],
+    cameraTarget: [2.2, 1.15, 7.6],
+    walkPos: [4.6, 1.65, 5.4],
+    walkYaw: 0.7,
+  },
+  {
+    id: 'entry',
+    label: 'Entry foyer',
+    floor: 'ground',
+    cameraPos: [6.2, 1.65, 6.1],
+    cameraTarget: [4.5, 1.35, 3.2],
+    walkPos: [6.0, 1.65, 5.8],
+    walkYaw: 0.25,
+  },
+  {
+    id: 'kitchen',
+    label: 'Kitchen & Dining',
+    floor: 'ground',
+    cameraPos: [8.0, 1.65, 3.0],
+    cameraTarget: [3.6, 1.1, 2.2],
+    walkPos: [7.6, 1.65, 2.8],
+    walkYaw: Math.PI / 2,
+  },
+  {
+    id: 'bedroom1',
+    label: 'Bedroom 1',
+    floor: 'ground',
+    cameraPos: [7.8, 1.6, 4.4],
+    cameraTarget: [10.4, 1.0, 5.2],
+    walkPos: [8.0, 1.65, 4.6],
+    walkYaw: -Math.PI / 2,
+  },
+  {
+    id: 'master',
+    label: 'Master Suite',
+    floor: 'upper',
+    cameraPos: [4.4, 4.95, 5.6],
+    cameraTarget: [1.8, 4.35, 7.0],
+    walkPos: [4.3, 4.95, 5.8],
+    walkYaw: 1.35,
+  },
+  {
+    id: 'balcony',
+    label: 'Arch Balcony',
+    floor: 'upper',
+    cameraPos: [2.9, 4.95, 7.4],
+    cameraTarget: [2.9, 4.7, 10.5],
+    walkPos: [2.9, 4.95, 8.5],
+    walkYaw: Math.PI,
+  },
+  {
+    id: 'bedroom3',
+    label: 'Bedroom 3',
+    floor: 'upper',
+    cameraPos: [6.2, 4.95, 4.4],
+    cameraTarget: [9.0, 4.3, 2.8],
+    walkPos: [6.4, 4.95, 4.2],
+    walkYaw: -2.2,
+  },
+];
+
+
+

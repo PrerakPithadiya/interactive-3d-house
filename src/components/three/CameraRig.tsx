@@ -1,0 +1,261 @@
+import React, { useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+import {
+  HOUSE_META,
+  ROOM_VIEW_PRESETS,
+  WALLS,
+  type ViewMode,
+} from '../../data/houseModel';
+
+export interface WalkInput {
+  moveX: number; // -1..1 (strafe)
+  moveY: number; // -1..1 (forward/back, +1 = forward)
+}
+
+export type Layer3D = 'full' | 'ground' | 'upper';
+
+interface CameraRigProps {
+  mode: ViewMode;
+  view3dLayer: Layer3D;
+  activePresetId: string;
+  zoom: number;
+  walkInputRef: React.MutableRefObject<WalkInput>;
+}
+
+const [OX, OY, OZ] = HOUSE_META.centerOffset;
+
+function toWorld(pt: [number, number, number]): THREE.Vector3 {
+  return new THREE.Vector3(pt[0] + OX, pt[1] + OY, pt[2] + OZ);
+}
+
+/** Simple point-vs-wall-segment collision in plan coordinates */
+function collidesWithWalls(px: number, pz: number, floorY: number): boolean {
+  const floor = floorY > 2.5 ? 'upper' : 'ground';
+  const radius = 0.3;
+
+  for (const w of WALLS) {
+    if (w.floor !== floor) continue;
+    const dx = w.x2 - w.x1;
+    const dz = w.z2 - w.z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.001) continue;
+
+    const ux = dx / len;
+    const uz = dz / len;
+    const relX = px - w.x1;
+    const relZ = pz - w.z1;
+
+    const proj = relX * ux + relZ * uz;
+    const perp = Math.abs(-relX * uz + relZ * ux);
+
+    if (proj < -radius || proj > len + radius) continue;
+    if (perp > w.thickness / 2 + radius) continue;
+
+    const inOpening = (w.openings ?? []).some(
+      (op) =>
+        (op.type === 'door' || op.type === 'sliding-door' || op.type === 'cased-opening') &&
+        proj >= op.offset + 0.15 &&
+        proj <= op.offset + op.width - 0.15
+    );
+    if (!inOpening) return true;
+  }
+  return false;
+}
+
+export const CameraRig: React.FC<CameraRigProps> = ({
+  mode,
+  view3dLayer,
+  activePresetId,
+  zoom,
+  walkInputRef,
+}) => {
+  const three = useThree();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const orbitRef = useRef<any>(null);
+
+  const keysRef = useRef<Record<string, boolean>>({});
+  const walkState = useRef({
+    yaw: 0.7,
+    pitch: -0.05,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+  });
+
+  const targetPosRef = useRef<THREE.Vector3 | null>(null);
+  const targetLookRef = useRef<THREE.Vector3 | null>(null);
+
+  useEffect(() => {
+    const preset =
+      ROOM_VIEW_PRESETS.find((p) => p.id === activePresetId) ??
+      ROOM_VIEW_PRESETS[0];
+
+    if (mode === '3d') {
+      if (view3dLayer === 'full') {
+        targetPosRef.current = new THREE.Vector3(6.4, 5.6, 17.6);
+        targetLookRef.current = new THREE.Vector3(-0.2, 3.2, 0.5);
+      } else if (view3dLayer === 'upper') {
+        targetPosRef.current = new THREE.Vector3(9.6, 10.8, 10.6);
+        targetLookRef.current = new THREE.Vector3(0, 3.6, 0);
+      } else {
+        targetPosRef.current = new THREE.Vector3(9.8, 9.5, 11.0);
+        targetLookRef.current = new THREE.Vector3(0, 1.1, 0);
+      }
+    } else if (mode === 'exterior') {
+      // Hero architectural photography angle matching house-image/exterior.png
+      targetPosRef.current = new THREE.Vector3(-0.5, 2.65, 19.6);
+      targetLookRef.current = new THREE.Vector3(-0.1, 3.55, 0.8);
+    } else if (mode === 'interior') {
+      targetPosRef.current = toWorld(preset.cameraPos);
+      targetLookRef.current = toWorld(preset.cameraTarget);
+    } else if (mode === 'walk') {
+      const wp = toWorld(preset.walkPos);
+      three.camera.position.copy(wp);
+      walkState.current.yaw = preset.walkYaw;
+      walkState.current.pitch = -0.04;
+      targetPosRef.current = null;
+      targetLookRef.current = null;
+    }
+  }, [mode, view3dLayer, activePresetId, three]);
+
+  // Apply zoom button changes in 3D / Exterior modes
+  useEffect(() => {
+    if (mode !== '3d' && mode !== 'exterior') return;
+    if (!orbitRef.current) return;
+    const baseDist = mode === 'exterior' ? 19.2 : view3dLayer === 'full' ? 18.2 : 15.5;
+    const desiredDist = baseDist * (100 / zoom);
+    const dir = three.camera.position.clone().sub(orbitRef.current.target).normalize();
+    if (dir.lengthSq() > 0.01) {
+      three.camera.position.copy(orbitRef.current.target.clone().addScaledVector(dir, desiredDist));
+    }
+  }, [zoom, mode, view3dLayer, three]);
+
+  // Keyboard & pointer drag listeners for Walk mode
+  useEffect(() => {
+    if (mode !== 'walk') return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      keysRef.current[e.code] = true;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current[e.code] = false;
+    };
+
+    const dom = three.gl.domElement;
+    const onPointerDown = (e: PointerEvent) => {
+      walkState.current.dragging = true;
+      walkState.current.lastX = e.clientX;
+      walkState.current.lastY = e.clientY;
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!walkState.current.dragging) return;
+      const dx = e.clientX - walkState.current.lastX;
+      const dy = e.clientY - walkState.current.lastY;
+      walkState.current.lastX = e.clientX;
+      walkState.current.lastY = e.clientY;
+
+      walkState.current.yaw -= dx * 0.0045;
+      walkState.current.pitch = Math.max(
+        -0.85,
+        Math.min(0.85, walkState.current.pitch - dy * 0.004)
+      );
+    };
+    const onPointerUp = () => {
+      walkState.current.dragging = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+  }, [mode, three]);
+
+  useFrame((_, delta) => {
+    const cam = three.camera;
+
+    if (mode === 'walk') {
+      const dt = Math.min(delta, 0.05);
+      const speed = 3.2 * dt;
+      const keys = keysRef.current;
+
+      let forward = walkInputRef.current.moveY;
+      let strafe = walkInputRef.current.moveX;
+      if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) strafe += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) strafe -= 1;
+
+      const yaw = walkState.current.yaw;
+      const pitch = walkState.current.pitch;
+
+      const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+      cam.quaternion.setFromEuler(euler);
+
+      if (Math.abs(forward) > 0.01 || Math.abs(strafe) > 0.01) {
+        const fwdVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const rightVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3()
+          .addScaledVector(fwdVec, forward)
+          .addScaledVector(rightVec, strafe);
+        if (move.length() > 1) move.normalize();
+        move.multiplyScalar(speed);
+
+        const nextX = cam.position.x + move.x;
+        const nextZ = cam.position.z + move.z;
+
+        const planX = nextX - OX;
+        const planZ = nextZ - OZ;
+        const curPlanX = cam.position.x - OX;
+        const curPlanZ = cam.position.z - OZ;
+
+        const targetX = !collidesWithWalls(planX, curPlanZ, cam.position.y)
+          ? nextX
+          : cam.position.x;
+        const targetZ = !collidesWithWalls(curPlanX, planZ, cam.position.y)
+          ? nextZ
+          : cam.position.z;
+        cam.position.set(targetX, cam.position.y, targetZ);
+      }
+      return;
+    }
+
+    if (targetPosRef.current && targetLookRef.current) {
+      cam.position.lerp(targetPosRef.current, 0.12);
+      if (orbitRef.current) {
+        orbitRef.current.target.lerp(targetLookRef.current, 0.14);
+        orbitRef.current.update();
+      } else {
+        cam.lookAt(targetLookRef.current);
+      }
+      if (cam.position.distanceTo(targetPosRef.current) < 0.08) {
+        targetPosRef.current = null;
+        targetLookRef.current = null;
+      }
+    }
+  });
+
+  if (mode === 'walk') return null;
+
+  return (
+    <OrbitControls
+      ref={orbitRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      maxPolarAngle={mode === 'interior' ? Math.PI * 0.72 : Math.PI * 0.492}
+      minDistance={mode === 'interior' ? 0.4 : 4.5}
+      maxDistance={mode === 'interior' ? 6.0 : 32}
+    />
+  );
+};
