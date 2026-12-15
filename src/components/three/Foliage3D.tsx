@@ -411,25 +411,44 @@ export const TropicalPlanter: React.FC<{
 };
 
 /* ============================================================================
- * 4. TROPICAL GARDEN CLUSTERS (Front Bed, Left Balcony Ledge, Right Side)
+ * 4. TROPICAL GARDEN CLUSTERS (Front Bed, Side Borders & Backyard)
  * ========================================================================== */
 export const TropicalGardenBed: React.FC = () => {
   return (
     <group>
-      {/* Front Garden Broad-Leaf Clumps (kept cleanly inside garden bed away from walls & gate) */}
+      {/* Front Garden Broad-Leaf Clumps */}
       <TropicalPlanter position={[1.25, 0.02, 9.35]} scale={1.08} leafCount={12} seed={1} showPot={false} />
       <TropicalPlanter position={[2.25, 0.02, 9.45]} scale={1.02} leafCount={11} seed={2} showPot={false} />
       <TropicalPlanter position={[3.15, 0.02, 9.32]} scale={1.1} leafCount={12} seed={3} showPot={false} />
       <TropicalPlanter position={[0.92, 0.02, 9.55]} scale={0.85} leafCount={9} seed={4} showPot={false} />
 
-      {/* Right Side Garden Plants along Boundary & Wing Wall */}
-      <TropicalPlanter position={[12.35, 0.02, 7.6]} scale={1.2} leafCount={11} seed={6} showPot={false} />
-      <TropicalPlanter position={[12.45, 0.02, 5.4]} scale={1.3} leafCount={12} seed={7} showPot={false} />
-      <TropicalPlanter position={[12.25, 0.02, 3.2]} scale={1.2} leafCount={10} seed={8} showPot={false} />
+      {/* Left Side Garden Shrubs along House Wall & Left Boundary (leftside_view.png) */}
+      <TropicalPlanter position={[0.25, 0.02, 7.65]} scale={0.95} leafCount={10} seed={15} showPot={false} />
+      <TropicalPlanter position={[0.25, 0.02, 6.45]} scale={0.9} leafCount={9} seed={16} showPot={false} />
+      <TropicalPlanter position={[0.25, 0.02, 3.65]} scale={1.05} leafCount={10} seed={17} showPot={false} />
+      <TropicalPlanter position={[-1.35, 0.02, 1.8]} scale={1.2} leafCount={11} seed={18} showPot={false} />
+      <TropicalPlanter position={[-1.25, 0.02, -1.6]} scale={1.35} leafCount={12} seed={19} showPot={false} />
 
-      {/* Rear Patio & Deck Plants */}
-      <TropicalPlanter position={[1.6, 0.02, 0.15]} scale={1.2} leafCount={10} seed={9} showPot={false} />
-      <TropicalPlanter position={[9.2, 0.02, 0.1]} scale={1.3} leafCount={11} seed={10} showPot={false} />
+      {/* Right Side Garden Plants along House & Right Boundary (rightside_view.png) */}
+      <TropicalPlanter position={[11.68, 0.02, 6.9]} scale={1.25} leafCount={12} seed={6} showPot={false} />
+      <TropicalPlanter position={[11.68, 0.02, 6.1]} scale={1.05} leafCount={10} seed={20} showPot={false} />
+      <TropicalPlanter position={[12.55, 0.02, 7.8]} scale={1.15} leafCount={11} seed={21} showPot={false} />
+      <TropicalPlanter position={[13.35, 0.02, 4.8]} scale={1.25} leafCount={11} seed={7} showPot={false} />
+      <TropicalPlanter position={[13.35, 0.02, 1.9]} scale={1.3} leafCount={11} seed={8} showPot={false} />
+
+      {/* Rear Backyard Banana & Tropical Clusters (backside_view.png) */}
+      <TropicalPlanter position={[5.6, 0.02, 0.35]} scale={1.25} leafCount={12} seed={9} showPot={false} />
+      <TropicalPlanter position={[9.8, 0.02, 0.25]} scale={1.35} leafCount={12} seed={10} showPot={false} />
+      <TropicalPlanter position={[10.8, 0.02, -0.45]} scale={1.45} leafCount={13} seed={24} showPot={false} />
+      <TropicalPlanter position={[0.35, 0.02, -1.25]} scale={1.15} leafCount={10} seed={25} showPot={false} />
+      <TropicalPlanter position={[-1.1, 0.02, -3.3]} scale={1.4} leafCount={12} seed={26} showPot={false} />
+      <TropicalPlanter position={[12.8, 0.02, -2.8]} scale={1.4} leafCount={12} seed={27} showPot={false} />
+
+      {/* Hanging Green Ivy / Vines Draping Over Backyard Boundary Walls */}
+      <TropicalPlanter position={[-1.65, 1.35, -0.4]} scale={0.78} leafCount={10} seed={31} showPot={false} />
+      <TropicalPlanter position={[-1.65, 1.35, -2.1]} scale={0.85} leafCount={11} seed={32} showPot={false} />
+      <TropicalPlanter position={[13.75, 1.35, -0.6]} scale={0.82} leafCount={10} seed={33} showPot={false} />
+      <TropicalPlanter position={[13.75, 1.35, -2.4]} scale={0.88} leafCount={11} seed={34} showPot={false} />
     </group>
   );
 };

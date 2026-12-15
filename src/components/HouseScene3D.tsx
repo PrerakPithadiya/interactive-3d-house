@@ -3,7 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { HOUSE_META, type FloorId, type ViewMode } from '../data/houseModel';
 import { BuildingStructure } from './three/BuildingStructure';
-import { CameraRig, type Layer3D, type WalkInput } from './three/CameraRig';
+import { CameraRig, type ExteriorAngle, type Layer3D, type WalkInput } from './three/CameraRig';
 import { ExteriorArchitecture } from './three/ExteriorArchitecture';
 import { BuildingStructureFurniture } from './three/Furniture3D';
 import { SceneEnvironment } from './three/SceneEnvironment';
@@ -11,6 +11,7 @@ import { SceneEnvironment } from './three/SceneEnvironment';
 interface HouseScene3DProps {
   mode: ViewMode;
   view3dLayer: Layer3D;
+  exteriorAngle: ExteriorAngle;
   showFurniture: boolean;
   showFog: boolean;
   timeOfDay: number; // 6..22 hours
@@ -22,6 +23,7 @@ interface HouseScene3DProps {
 export const HouseScene3D: React.FC<HouseScene3DProps> = ({
   mode,
   view3dLayer,
+  exteriorAngle,
   showFurniture,
   showFog,
   timeOfDay,
@@ -149,6 +151,7 @@ export const HouseScene3D: React.FC<HouseScene3DProps> = ({
       <CameraRig
         mode={mode}
         view3dLayer={view3dLayer}
+        exteriorAngle={exteriorAngle}
         activePresetId={activePresetId}
         zoom={zoom}
         walkInputRef={walkInputRef}

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { HouseScene3D } from './components/HouseScene3D';
 import { PlanView2D } from './components/PlanView2D';
-import type { Layer3D, WalkInput } from './components/three/CameraRig';
+import type { ExteriorAngle, Layer3D, WalkInput } from './components/three/CameraRig';
 import {
   HOUSE_META,
   ROOM_VIEW_PRESETS,
@@ -30,6 +30,7 @@ export function App() {
   const [mode, setMode] = useState<ViewMode>('plan');
   const [floor, setFloor] = useState<FloorId>('ground');
   const [view3dLayer, setView3dLayer] = useState<Layer3D>('full');
+  const [exteriorAngle, setExteriorAngle] = useState<ExteriorAngle>('front');
   const [showFurniture, setShowFurniture] = useState(true);
   const [showDimensions, setShowDimensions] = useState(true);
   const [showFog, setShowFog] = useState(true);
@@ -128,6 +129,7 @@ export function App() {
         <HouseScene3D
           mode={mode}
           view3dLayer={view3dLayer}
+          exteriorAngle={exteriorAngle}
           showFurniture={showFurniture}
           showFog={showFog}
           timeOfDay={timeOfDay}
@@ -187,6 +189,35 @@ export function App() {
                   key={opt.id}
                   type="button"
                   onClick={() => setView3dLayer(opt.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
+                    active
+                      ? 'bg-neutral-900 text-white shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {mode === 'exterior' && (
+          <div className="pointer-events-auto inline-flex items-center rounded-full bg-white/90 backdrop-blur-md p-1 shadow-sm border border-black/8">
+            {(
+              [
+                { id: 'front', label: 'Front' },
+                { id: 'left', label: 'Left Side' },
+                { id: 'right', label: 'Right Side' },
+                { id: 'back', label: 'Back Side' },
+              ] as Array<{ id: ExteriorAngle; label: string }>
+            ).map((opt) => {
+              const active = exteriorAngle === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setExteriorAngle(opt.id)}
                   className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
                     active
                       ? 'bg-neutral-900 text-white shadow-xs'

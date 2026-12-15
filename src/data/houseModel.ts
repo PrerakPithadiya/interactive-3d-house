@@ -606,11 +606,11 @@ export const WALLS: WallDef[] = [
     x2: 0.45,
     z2: 4.6,
     thickness: 0.22,
-    height: 2.95,
+    height: 2.72,
     material: 'teak-clad',
     openings: [
-      { id: 'uw-bay-win2', type: 'window', offset: 0.2, width: 0.95, height: 1.35, sillHeight: 0.75, bays: 2 },
-      { id: 'uw-bay-win3', type: 'window', offset: 1.55, width: 1.3, height: 1.35, sillHeight: 0.75, bays: 3 },
+      { id: 'uw-bay-win2', type: 'window', offset: 0.2, width: 0.95, height: 1.32, sillHeight: 0.72, bays: 2 },
+      { id: 'uw-bay-win3', type: 'window', offset: 1.55, width: 1.3, height: 1.32, sillHeight: 0.72, bays: 3 },
     ],
   },
   {
@@ -621,7 +621,7 @@ export const WALLS: WallDef[] = [
     x2: 0.6,
     z2: 1.5,
     thickness: 0.22,
-    height: 2.95,
+    height: 2.86,
     material: 'stucco',
     openings: [
       { id: 'uw-left-louver', type: 'window', offset: 0.7, width: 0.42, height: 0.34, sillHeight: 1.85, bays: 1 },

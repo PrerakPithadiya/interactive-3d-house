@@ -15,10 +15,12 @@ export interface WalkInput {
 }
 
 export type Layer3D = 'full' | 'ground' | 'upper';
+export type ExteriorAngle = 'front' | 'left' | 'right' | 'back';
 
 interface CameraRigProps {
   mode: ViewMode;
   view3dLayer: Layer3D;
+  exteriorAngle: ExteriorAngle;
   activePresetId: string;
   zoom: number;
   walkInputRef: React.MutableRefObject<WalkInput>;
@@ -67,6 +69,7 @@ function collidesWithWalls(px: number, pz: number, floorY: number): boolean {
 export const CameraRig: React.FC<CameraRigProps> = ({
   mode,
   view3dLayer,
+  exteriorAngle,
   activePresetId,
   zoom,
   walkInputRef,
@@ -104,9 +107,19 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         targetLookRef.current = new THREE.Vector3(0, 1.1, 0);
       }
     } else if (mode === 'exterior') {
-      // Hero architectural photography angle matching house-image/exterior.png
-      targetPosRef.current = new THREE.Vector3(-0.5, 2.65, 19.6);
-      targetLookRef.current = new THREE.Vector3(-0.1, 3.55, 0.8);
+      if (exteriorAngle === 'left') {
+        targetPosRef.current = new THREE.Vector3(-14.6, 2.75, 11.8);
+        targetLookRef.current = new THREE.Vector3(-0.3, 3.35, -0.2);
+      } else if (exteriorAngle === 'right') {
+        targetPosRef.current = new THREE.Vector3(14.6, 2.75, 11.8);
+        targetLookRef.current = new THREE.Vector3(0.4, 3.35, -0.2);
+      } else if (exteriorAngle === 'back') {
+        targetPosRef.current = new THREE.Vector3(-0.2, 2.4, -17.6);
+        targetLookRef.current = new THREE.Vector3(0.0, 3.25, -0.8);
+      } else {
+        targetPosRef.current = new THREE.Vector3(-0.5, 2.65, 19.6);
+        targetLookRef.current = new THREE.Vector3(-0.1, 3.55, 0.8);
+      }
     } else if (mode === 'interior') {
       targetPosRef.current = toWorld(preset.cameraPos);
       targetLookRef.current = toWorld(preset.cameraTarget);
@@ -118,7 +131,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       targetPosRef.current = null;
       targetLookRef.current = null;
     }
-  }, [mode, view3dLayer, activePresetId, three]);
+  }, [mode, view3dLayer, exteriorAngle, activePresetId, three]);
 
   // Apply zoom button changes in 3D / Exterior modes
   useEffect(() => {

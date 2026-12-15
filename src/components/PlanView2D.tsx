@@ -29,6 +29,7 @@ const FLOOR_MATERIAL_LABELS: Record<FloorMaterial, string> = {
   tile: 'Ceramic Tile',
   deck: 'Timber Deck',
   paver: 'Stone Paver',
+  terracotta: 'Terracotta Tile',
 };
 
 const ROOM_TO_PRESET: Record<string, string> = {
@@ -80,7 +81,12 @@ function renderWallAndOpenings(wall: WallDef) {
     segments.push([cursor, len]);
   }
 
-  const wallFill = wall.material === 'brick' ? '#2c221e' : '#18181b';
+  const wallFill =
+    wall.material === 'brick'
+      ? '#6b3322'
+      : wall.material === 'teak-clad'
+        ? '#734729'
+        : '#18181b';
 
   return (
     <g key={wall.id}>
@@ -649,6 +655,10 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
             <pattern id="deckPattern" width="8" height="24" patternUnits="userSpaceOnUse">
               <line x1="0" y1="0" x2="0" y2="24" stroke="#e4e4e7" strokeWidth="0.8" />
             </pattern>
+            <pattern id="terracottaPattern" width="14" height="14" patternUnits="userSpaceOnUse">
+              <rect width="14" height="14" fill="#faf3ee" />
+              <path d="M 14 0 L 0 0 0 14" fill="none" stroke="#e6cfc2" strokeWidth="0.7" />
+            </pattern>
           </defs>
 
           {/* Room Floor Fills */}
@@ -656,6 +666,7 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
             let fill = '#ffffff';
             if (r.floorMaterial === 'paver') fill = 'url(#paverPattern)';
             if (r.floorMaterial === 'deck') fill = 'url(#deckPattern)';
+            if (r.floorMaterial === 'terracotta') fill = 'url(#terracottaPattern)';
             if (r.floorMaterial === 'tile') fill = '#fafafa';
             const isHovered = hoveredRoomId === r.id;
             const isSelected = selectedRoomId === r.id;
@@ -694,9 +705,21 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
             );
           })}
 
-          {/* Carport Canopy Dashed Overhead Projection (Ground Floor) */}
+          {/* Carport Canopy Dashed Overhead Projection & Porch Steps (Ground Floor) */}
           {floor === 'ground' && (
             <g className="pointer-events-none">
+              {/* Back Porch Steps (z: -0.72..0.0) */}
+              <rect
+                x={1.6 * SCALE}
+                y={-0.72 * SCALE}
+                width={3.2 * SCALE}
+                height={0.72 * SCALE}
+                fill="url(#terracottaPattern)"
+                stroke="#18181b"
+                strokeWidth={0.9}
+              />
+              <line x1={1.6 * SCALE} y1={-0.36 * SCALE} x2={4.8 * SCALE} y2={-0.36 * SCALE} stroke="#525252" strokeWidth={0.8} />
+              <line x1={1.6 * SCALE} y1={0} x2={4.8 * SCALE} y2={0} stroke="#525252" strokeWidth={0.8} />
               <path
                 d={`M ${5.2 * SCALE} ${6.6 * SCALE} L ${5.2 * SCALE} ${10.0 * SCALE} Q ${5.2 * SCALE} ${10.5 * SCALE} ${5.7 * SCALE} ${10.5 * SCALE} L ${11.4 * SCALE} ${10.5 * SCALE} L ${11.4 * SCALE} ${6.6 * SCALE}`}
                 fill="none"
@@ -720,18 +743,38 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
             </g>
           )}
 
-          {/* Upper Oval Arch Balcony Projection */}
+          {/* Upper Balconies & Side Terrace Projections */}
           {floor === 'upper' && (
-            <rect
-              x={1.2 * SCALE}
-              y={8.2 * SCALE}
-              width={3.4 * SCALE}
-              height={1.2 * SCALE}
-              fill="url(#deckPattern)"
-              stroke="#18181b"
-              strokeWidth={1.4}
-              className="pointer-events-none"
-            />
+            <g className="pointer-events-none">
+              <rect
+                x={1.2 * SCALE}
+                y={8.2 * SCALE}
+                width={3.4 * SCALE}
+                height={1.2 * SCALE}
+                fill="url(#deckPattern)"
+                stroke="#18181b"
+                strokeWidth={1.4}
+              />
+              {/* Left Recessed Balcony Strip behind parapet */}
+              <rect
+                x={0.6 * SCALE}
+                y={4.6 * SCALE}
+                width={0.65 * SCALE}
+                height={3.6 * SCALE}
+                fill="url(#deckPattern)"
+                stroke="#18181b"
+                strokeWidth={1.4}
+              />
+              {/* Back Balcony Railing Line */}
+              <line
+                x1={0.6 * SCALE}
+                y1={0}
+                x2={5.2 * SCALE}
+                y2={0}
+                stroke="#18181b"
+                strokeWidth={2.2}
+              />
+            </g>
           )}
 
           {/* Stairs */}
