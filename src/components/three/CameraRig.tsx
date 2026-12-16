@@ -97,28 +97,28 @@ export const CameraRig: React.FC<CameraRigProps> = ({
 
     if (mode === '3d') {
       if (view3dLayer === 'full') {
-        targetPosRef.current = new THREE.Vector3(6.4, 5.6, 17.6);
-        targetLookRef.current = new THREE.Vector3(-0.2, 3.2, 0.5);
+        targetPosRef.current = new THREE.Vector3(8.5, 6.2, 22.0);
+        targetLookRef.current = new THREE.Vector3(0.0, 3.2, 0.2);
       } else if (view3dLayer === 'upper') {
-        targetPosRef.current = new THREE.Vector3(9.6, 10.8, 10.6);
+        targetPosRef.current = new THREE.Vector3(12.2, 12.6, 13.0);
         targetLookRef.current = new THREE.Vector3(0, 3.6, 0);
       } else {
-        targetPosRef.current = new THREE.Vector3(9.8, 9.5, 11.0);
+        targetPosRef.current = new THREE.Vector3(12.5, 11.4, 13.5);
         targetLookRef.current = new THREE.Vector3(0, 1.1, 0);
       }
     } else if (mode === 'exterior') {
       if (exteriorAngle === 'left') {
-        targetPosRef.current = new THREE.Vector3(-14.6, 2.75, 11.8);
-        targetLookRef.current = new THREE.Vector3(-0.3, 3.35, -0.2);
+        targetPosRef.current = new THREE.Vector3(-17.8, 2.85, 15.6);
+        targetLookRef.current = new THREE.Vector3(-0.3, 3.35, -0.5);
       } else if (exteriorAngle === 'right') {
-        targetPosRef.current = new THREE.Vector3(14.6, 2.75, 11.8);
-        targetLookRef.current = new THREE.Vector3(0.4, 3.35, -0.2);
+        targetPosRef.current = new THREE.Vector3(17.8, 2.85, 15.6);
+        targetLookRef.current = new THREE.Vector3(0.3, 3.35, -0.5);
       } else if (exteriorAngle === 'back') {
-        targetPosRef.current = new THREE.Vector3(-0.2, 2.4, -17.6);
-        targetLookRef.current = new THREE.Vector3(0.0, 3.25, -0.8);
+        targetPosRef.current = new THREE.Vector3(-0.2, 2.45, -21.5);
+        targetLookRef.current = new THREE.Vector3(0.0, 3.25, -4.5);
       } else {
-        targetPosRef.current = new THREE.Vector3(-0.5, 2.65, 19.6);
-        targetLookRef.current = new THREE.Vector3(-0.1, 3.55, 0.8);
+        targetPosRef.current = new THREE.Vector3(-0.5, 2.65, 22.8);
+        targetLookRef.current = new THREE.Vector3(-0.1, 3.55, 3.5);
       }
     } else if (mode === 'interior') {
       targetPosRef.current = toWorld(preset.cameraPos);
@@ -137,7 +137,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   useEffect(() => {
     if (mode !== '3d' && mode !== 'exterior') return;
     if (!orbitRef.current) return;
-    const baseDist = mode === 'exterior' ? 19.2 : view3dLayer === 'full' ? 18.2 : 15.5;
+    const baseDist = mode === 'exterior' ? 23.0 : view3dLayer === 'full' ? 23.5 : 18.5;
     const desiredDist = baseDist * (100 / zoom);
     const dir = three.camera.position.clone().sub(orbitRef.current.target).normalize();
     if (dir.lengthSq() > 0.01) {
@@ -268,7 +268,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       dampingFactor={0.08}
       maxPolarAngle={mode === 'interior' ? Math.PI * 0.72 : Math.PI * 0.492}
       minDistance={mode === 'interior' ? 0.4 : 4.5}
-      maxDistance={mode === 'interior' ? 6.0 : 32}
+      maxDistance={mode === 'interior' ? 6.0 : 42}
     />
   );
 };
