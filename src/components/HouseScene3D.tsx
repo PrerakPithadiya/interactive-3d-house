@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { SoftShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import { HOUSE_META, type FloorId, type ViewMode } from '../data/houseModel';
 import { BuildingStructure } from './three/BuildingStructure';
@@ -93,32 +94,33 @@ export const HouseScene3D: React.FC<HouseScene3DProps> = ({
       camera={{ fov: mode === 'exterior' ? 40 : 44, near: 0.1, far: 160, position: [6.4, 5.6, 17.6] }}
       gl={{
         antialias: true,
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: isNight ? 1.15 : 1.02,
+        toneMapping: THREE.AgXToneMapping,
+        toneMappingExposure: isNight ? 1.18 : 1.04,
       }}
     >
       <color attach="background" args={[lighting.skyColor]} />
+      <SoftShadows size={20} samples={16} focus={0.48} />
       {showFog && !isCutaway && (
-        <fog attach="fog" args={[isNight ? '#141b2b' : isEvening ? '#d9baa3' : '#9dc0e3', 36, 95]} />
+        <fog attach="fog" args={[isNight ? '#141b2b' : isEvening ? '#d9baa3' : '#b4d0eb', 42, 115]} />
       )}
 
       <ambientLight intensity={lighting.ambientIntensity} />
-      <hemisphereLight args={['#f4f8ff', '#8f7d67', lighting.hemiIntensity]} />
+      <hemisphereLight args={['#eef6ff', '#7d735b', lighting.hemiIntensity]} />
       <directionalLight
         position={lighting.sunPos}
         intensity={lighting.sunIntensity}
         color={lighting.sunColor}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={4096}
+        shadow-mapSize-height={4096}
         shadow-camera-near={1}
-        shadow-camera-far={55}
-        shadow-camera-left={-15}
-        shadow-camera-right={15}
-        shadow-camera-top={15}
-        shadow-camera-bottom={-15}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.025}
+        shadow-camera-far={75}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
+        shadow-bias={-0.0002}
+        shadow-normalBias={0.018}
       />
 
       <group position={HOUSE_META.centerOffset}>

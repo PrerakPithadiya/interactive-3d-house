@@ -499,10 +499,10 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
     origY: 0,
   });
 
-  const viewBoxW = 14.4 * SCALE;
-  const viewBoxH = 13.8 * SCALE;
-  const originX = -1.2 * SCALE;
-  const originY = -2.0 * SCALE;
+  const viewBoxW = 14.8 * SCALE;
+  const viewBoxH = 20.6 * SCALE;
+  const originX = -1.4 * SCALE;
+  const originY = -8.6 * SCALE;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -708,18 +708,18 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
           {/* Carport Canopy Dashed Overhead Projection & Porch Steps (Ground Floor) */}
           {floor === 'ground' && (
             <g className="pointer-events-none">
-              {/* Back Porch Steps (z: -0.72..0.0) */}
+              {/* Back Porch Steps (z: -7.22..-6.5) */}
               <rect
                 x={1.6 * SCALE}
-                y={-0.72 * SCALE}
+                y={-7.22 * SCALE}
                 width={3.2 * SCALE}
                 height={0.72 * SCALE}
                 fill="url(#terracottaPattern)"
                 stroke="#18181b"
                 strokeWidth={0.9}
               />
-              <line x1={1.6 * SCALE} y1={-0.36 * SCALE} x2={4.8 * SCALE} y2={-0.36 * SCALE} stroke="#525252" strokeWidth={0.8} />
-              <line x1={1.6 * SCALE} y1={0} x2={4.8 * SCALE} y2={0} stroke="#525252" strokeWidth={0.8} />
+              <line x1={1.6 * SCALE} y1={-6.86 * SCALE} x2={4.8 * SCALE} y2={-6.86 * SCALE} stroke="#525252" strokeWidth={0.8} />
+              <line x1={1.6 * SCALE} y1={-6.5 * SCALE} x2={4.8 * SCALE} y2={-6.5 * SCALE} stroke="#525252" strokeWidth={0.8} />
               <path
                 d={`M ${5.2 * SCALE} ${6.6 * SCALE} L ${5.2 * SCALE} ${10.0 * SCALE} Q ${5.2 * SCALE} ${10.5 * SCALE} ${5.7 * SCALE} ${10.5 * SCALE} L ${11.4 * SCALE} ${10.5 * SCALE} L ${11.4 * SCALE} ${6.6 * SCALE}`}
                 fill="none"
@@ -758,9 +758,9 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
               {/* Left Recessed Balcony Strip behind parapet */}
               <rect
                 x={0.6 * SCALE}
-                y={4.6 * SCALE}
+                y={2.6 * SCALE}
                 width={0.65 * SCALE}
-                height={3.6 * SCALE}
+                height={5.6 * SCALE}
                 fill="url(#deckPattern)"
                 stroke="#18181b"
                 strokeWidth={1.4}
@@ -768,9 +768,9 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
               {/* Back Balcony Railing Line */}
               <line
                 x1={0.6 * SCALE}
-                y1={0}
+                y1={-6.5 * SCALE}
                 x2={5.2 * SCALE}
-                y2={0}
+                y2={-6.5 * SCALE}
                 stroke="#18181b"
                 strokeWidth={2.2}
               />

@@ -308,34 +308,47 @@ const WallSconce: React.FC<{
 }> = ({ position, rotationY = 0, isEvening }) => (
   <group position={position} rotation={[0, rotationY, 0]}>
     <mesh position={[0, 0, -0.02]}>
-      <boxGeometry args={[0.045, 0.1, 0.035]} />
+      <boxGeometry args={[0.048, 0.11, 0.04]} />
       <meshStandardMaterial color="#1f2227" metalness={0.6} roughness={0.35} />
     </mesh>
-    <mesh position={[0, 0, 0.01]} castShadow>
-      <cylinderGeometry args={[0.032, 0.032, 0.16, 14]} />
+    <mesh position={[0, 0, 0.012]} castShadow>
+      <cylinderGeometry args={[0.034, 0.034, 0.17, 14]} />
       <meshStandardMaterial color="#23262c" metalness={0.65} roughness={0.32} />
     </mesh>
-    <mesh position={[0, 0.082, 0.01]} rotation={[-Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[0.026, 12]} />
+    <mesh position={[0, 0.087, 0.012]} rotation={[-Math.PI / 2, 0, 0]}>
+      <circleGeometry args={[0.027, 12]} />
       <meshStandardMaterial
         color="#fff2d6"
         emissive="#ffca7a"
-        emissiveIntensity={isEvening ? 2.6 : 0.2}
+        emissiveIntensity={isEvening ? 2.6 : 0.25}
       />
     </mesh>
-    <mesh position={[0, -0.082, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[0.026, 12]} />
+    <mesh position={[0, -0.087, 0.012]} rotation={[Math.PI / 2, 0, 0]}>
+      <circleGeometry args={[0.027, 12]} />
       <meshStandardMaterial
         color="#fff2d6"
         emissive="#ffca7a"
-        emissiveIntensity={isEvening ? 2.6 : 0.2}
+        emissiveIntensity={isEvening ? 2.6 : 0.25}
       />
     </mesh>
-    {isEvening && <pointLight position={[0, 0, 0.14]} intensity={1.35} distance={3.5} color="#ffd08a" />}
+    {isEvening && (
+      <>
+        <pointLight position={[0, 0, 0.16]} intensity={1.4} distance={3.8} color="#ffd08a" />
+        {/* Soft architectural wall-wash light cones (up & down) */}
+        <mesh position={[0, 0.36, 0.02]}>
+          <coneGeometry args={[0.26, 0.56, 16, 1, true]} />
+          <meshBasicMaterial color="#ffd79a" transparent opacity={0.14} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, -0.38, 0.02]} rotation={[Math.PI, 0, 0]}>
+          <coneGeometry args={[0.28, 0.6, 16, 1, true]} />
+          <meshBasicMaterial color="#ffd79a" transparent opacity={0.16} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+      </>
+    )}
   </group>
 );
 
-/** Realistic split-AC outdoor condenser unit with fan grille & wall brackets */
+/** Realistic split-AC outdoor condenser unit with fan grille, wall brackets & insulated pipe outlet */
 const SplitACUnit: React.FC<{
   position: [number, number, number];
   rotationY?: number;
@@ -343,39 +356,48 @@ const SplitACUnit: React.FC<{
   <group position={position} rotation={[0, rotationY, 0]}>
     {/* Main powder-coated off-white condenser housing */}
     <mesh castShadow receiveShadow>
-      <boxGeometry args={[0.74, 0.5, 0.26]} />
-      <meshStandardMaterial color="#e6e2da" roughness={0.48} metalness={0.12} />
+      <boxGeometry args={[0.76, 0.52, 0.27]} />
+      <meshStandardMaterial color="#e7e3db" roughness={0.48} metalness={0.12} />
     </mesh>
     {/* Top cap rim */}
-    <mesh position={[0, 0.255, 0]}>
-      <boxGeometry args={[0.76, 0.02, 0.28]} />
-      <meshStandardMaterial color="#d9d4cb" roughness={0.52} />
+    <mesh position={[0, 0.265, 0]}>
+      <boxGeometry args={[0.78, 0.02, 0.29]} />
+      <meshStandardMaterial color="#dad5cc" roughness={0.52} />
     </mesh>
-    {/* Dark circular fan shroud & blades */}
-    <mesh position={[-0.12, 0, 0.132]} rotation={[Math.PI / 2, 0, 0]}>
-      <cylinderGeometry args={[0.185, 0.185, 0.012, 24]} />
-      <meshStandardMaterial color="#272a30" roughness={0.5} metalness={0.35} />
+    {/* Dark circular fan shroud & rotor */}
+    <mesh position={[-0.12, 0, 0.138]} rotation={[Math.PI / 2, 0, 0]}>
+      <cylinderGeometry args={[0.19, 0.19, 0.014, 24]} />
+      <meshStandardMaterial color="#25282e" roughness={0.5} metalness={0.35} />
     </mesh>
     {/* Horizontal protective fan grille bars */}
-    {[-0.12, -0.06, 0, 0.06, 0.12].map((gy, idx) => (
-      <mesh key={idx} position={[-0.12, gy, 0.142]}>
-        <boxGeometry args={[0.34, 0.008, 0.008]} />
+    {[-0.13, -0.065, 0, 0.065, 0.13].map((gy, idx) => (
+      <mesh key={idx} position={[-0.12, gy, 0.148]}>
+        <boxGeometry args={[0.35, 0.009, 0.008]} />
         <meshStandardMaterial color="#3c4048" roughness={0.45} metalness={0.4} />
       </mesh>
     ))}
     {/* Right-side control & refrigerant valve cover */}
-    <mesh position={[0.24, -0.04, 0.132]}>
-      <boxGeometry args={[0.16, 0.32, 0.015]} />
+    <mesh position={[0.25, -0.04, 0.138]}>
+      <boxGeometry args={[0.16, 0.34, 0.016]} />
       <meshStandardMaterial color="#d2cdc4" roughness={0.55} />
+    </mesh>
+    {/* Refrigerant insulated trunking & wall outlet sleeve */}
+    <mesh position={[0.35, -0.06, -0.08]} castShadow>
+      <boxGeometry args={[0.055, 0.22, 0.12]} />
+      <meshStandardMaterial color="#d6d1c8" roughness={0.7} />
+    </mesh>
+    <mesh position={[0.35, 0.06, -0.125]}>
+      <boxGeometry args={[0.09, 0.09, 0.03]} />
+      <meshStandardMaterial color="#cbc6bd" roughness={0.75} />
     </mesh>
     {/* Steel L-brackets mounting to wall */}
     {[-0.24, 0.24].map((bx, idx) => (
-      <group key={idx} position={[bx, -0.27, -0.04]}>
+      <group key={idx} position={[bx, -0.28, -0.04]}>
         <mesh>
-          <boxGeometry args={[0.035, 0.035, 0.28]} />
+          <boxGeometry args={[0.035, 0.035, 0.29]} />
           <meshStandardMaterial color="#555962" metalness={0.5} roughness={0.45} />
         </mesh>
-        <mesh position={[0, -0.08, -0.12]}>
+        <mesh position={[0, -0.08, -0.125]}>
           <boxGeometry args={[0.035, 0.18, 0.03]} />
           <meshStandardMaterial color="#555962" metalness={0.5} roughness={0.45} />
         </mesh>
@@ -389,19 +411,16 @@ const OutdoorWashbasin: React.FC<{
   position: [number, number, number];
 }> = ({ position }) => (
   <group position={position}>
-    {/* Wall-mounted stone/concrete countertop */}
     <mesh position={[0.2, 0.82, 0]} castShadow receiveShadow>
       <boxGeometry args={[0.42, 0.06, 0.56]} />
       <meshStandardMaterial color="#bdb7ac" roughness={0.78} />
     </mesh>
-    {/* Support brackets */}
     {[-0.2, 0.2].map((bz, i) => (
       <mesh key={i} position={[0.12, 0.72, bz]} castShadow>
         <boxGeometry args={[0.26, 0.14, 0.035]} />
         <meshStandardMaterial color="#7d7870" roughness={0.7} />
       </mesh>
     ))}
-    {/* White ceramic counter-top basin */}
     <mesh position={[0.21, 0.9, 0]} castShadow>
       <boxGeometry args={[0.32, 0.12, 0.4]} />
       <meshStandardMaterial color="#f5f4f0" roughness={0.22} metalness={0.05} />
@@ -410,7 +429,6 @@ const OutdoorWashbasin: React.FC<{
       <boxGeometry args={[0.25, 0.01, 0.33]} />
       <meshStandardMaterial color="#dedbd3" roughness={0.3} />
     </mesh>
-    {/* Chrome gooseneck tap */}
     <mesh position={[0.08, 1.03, 0]}>
       <cylinderGeometry args={[0.012, 0.015, 0.16, 12]} />
       <meshStandardMaterial color="#d4d8de" metalness={0.85} roughness={0.18} />
@@ -419,12 +437,10 @@ const OutdoorWashbasin: React.FC<{
       <cylinderGeometry args={[0.01, 0.01, 0.12, 10]} />
       <meshStandardMaterial color="#d4d8de" metalness={0.85} roughness={0.18} />
     </mesh>
-    {/* Dark utility bin underneath */}
     <mesh position={[0.2, 0.19, 0.12]} castShadow>
       <cylinderGeometry args={[0.12, 0.1, 0.38, 16]} />
       <meshStandardMaterial color="#2a2d33" roughness={0.75} />
     </mesh>
-    {/* Towel rack & hanging white hand towel */}
     <mesh position={[0.04, 1.1, -0.44]} rotation={[Math.PI / 2, 0, 0]}>
       <cylinderGeometry args={[0.008, 0.008, 0.28, 10]} />
       <meshStandardMaterial color="#c8cdd4" metalness={0.8} roughness={0.22} />
@@ -500,7 +516,6 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
     }
     const { innerGeo: soffit } = createSweptProfileGeometry(archPts, 8.2, 8.98, 0.03, 1.4, 1.2);
 
-    // Secondary narrow arched cutout on left side behind front oval-arch pod (leftside_view.png)
     const sideArch = new THREE.Shape();
     sideArch.moveTo(0, 0);
     sideArch.lineTo(0.82, 0);
@@ -531,7 +546,7 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
   }, []);
 
   /* ------------------------------------------------------------------------
-   * 2. MITERED PITCHED GABLE ROOF (Espresso Shingles + Charcoal Fascia + Teak Soffit)
+   * 2. DEEP MITERED PITCHED GABLE ROOF (16.6m span: z = -6.75 .. 9.85)
    * ------------------------------------------------------------------------ */
   const { gableRoofShellGeo, gableRoofTrimGeo, gableRoofSoffitGeo, rearGableGeo } = useMemo(() => {
     const ridgeX = 2.9;
@@ -539,9 +554,8 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
     const slope = 2.2 / 2.3;
     const halfSpan = 2.82;
     const eaveY = ridgeY - halfSpan * slope;
-    const roofDepth = 10.1;
+    const roofDepth = 16.6;
 
-    // Main sloped roof planes (espresso brown shingled finish)
     const outer = new THREE.Shape();
     outer.moveTo(ridgeX - halfSpan, eaveY + 0.02);
     outer.lineTo(ridgeX, ridgeY + 0.02);
@@ -558,7 +572,6 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
       bevelSize: 0.015,
       bevelSegments: 2,
     });
-    // Normalize shingle UVs cleanly across slope & length
     const sUv = shellGeo.attributes.uv;
     const sPos = shellGeo.attributes.position;
     for (let i = 0; i < sPos.count; i++) {
@@ -570,7 +583,6 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
     }
     sUv.needsUpdate = true;
 
-    // Charcoal metal rake/fascia trim at front & rear edges
     const trimShape = new THREE.Shape();
     trimShape.moveTo(ridgeX - halfSpan - 0.02, eaveY);
     trimShape.lineTo(ridgeX, ridgeY);
@@ -584,7 +596,6 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
       bevelEnabled: false,
     });
 
-    // Teak soffit liner directly beneath
     const soffit = new THREE.Shape();
     soffit.moveTo(ridgeX - halfSpan + 0.04, eaveY - 0.03);
     soffit.lineTo(ridgeX, ridgeY - 0.04);
@@ -607,7 +618,6 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
     }
     uvAttr.needsUpdate = true;
 
-    // Rear gable infill triangle above back balcony French door (z = 1.39..1.61)
     const rearShape = new THREE.Shape();
     rearShape.moveTo(0, 0);
     rearShape.lineTo(4.6, 0);
@@ -648,7 +658,7 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
   }, []);
 
   /* ------------------------------------------------------------------------
-   * 4. UPPER-RIGHT CURVED BRICK CORNERS (FRONT & BACK) + SWEEPING PARAPET + FLAT SLAB
+   * 4. DEEP UPPER-RIGHT CURVED BRICK CORNERS + SWEEPING PARAPET + FLAT ROOF SLAB
    * ------------------------------------------------------------------------ */
   const {
     frontBrickCornerGeo,
@@ -657,14 +667,14 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
     rightWingWallGeo,
     flatRoofSlabGeo,
   } = useMemo(() => {
-    const r = 0.95;
-    const cx = 10.05;
+    const r = 1.15;
+    const cx = 9.85;
 
-    // Front-right curved brick corner: (10.05, 6.60) -> (11.00, 5.65)
+    // Front-right curved brick corner: (9.85, 6.60) -> (11.00, 5.45)
     const frontPts: Array<[number, number]> = [];
     for (let i = 0; i <= 18; i++) {
       const ang = Math.PI / 2 - (i / 18) * (Math.PI / 2);
-      frontPts.push([cx + Math.cos(ang) * r, 5.65 + Math.sin(ang) * r]);
+      frontPts.push([cx + Math.cos(ang) * r, 5.45 + Math.sin(ang) * r]);
     }
     const frontBrick = createCurvedBrickWallGeometry(
       frontPts,
@@ -673,11 +683,11 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
       0.22
     );
 
-    // Back-right curved brick corner (per backside_view.png): (11.00, 2.25) -> (10.05, 1.30)
+    // Back-right curved brick corner: (11.00, -3.85) -> (9.85, -5.00)
     const rearPts: Array<[number, number]> = [];
     for (let i = 0; i <= 18; i++) {
       const ang = -(i / 18) * (Math.PI / 2);
-      rearPts.push([cx + Math.cos(ang) * r, 2.25 + Math.sin(ang) * r]);
+      rearPts.push([cx + Math.cos(ang) * r, -3.85 + Math.sin(ang) * r]);
     }
     const rearBrick = createCurvedBrickWallGeometry(
       rearPts,
@@ -718,15 +728,15 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
       curveSegments: 24,
     });
 
-    // Cantilevered flat concrete roof slab with rounded front-right & back-right corners
-    const slabR = 1.52;
+    // Deep cantilevered flat concrete roof slab (z = -5.65 .. 7.25) with rounded corners
+    const slabR = 1.8;
     const slab = new THREE.Shape();
-    slab.moveTo(5.0, -0.73);
-    slab.lineTo(10.05, -0.73);
-    slab.absarc(10.05, -2.25, slabR, Math.PI / 2, 0, true);
-    slab.lineTo(11.57, -5.65);
-    slab.absarc(10.05, -5.65, slabR, 0, -Math.PI / 2, true);
-    slab.lineTo(5.0, -7.17);
+    slab.moveTo(5.0, 5.65);
+    slab.lineTo(9.85, 5.65);
+    slab.absarc(9.85, 3.85, slabR, Math.PI / 2, 0, true);
+    slab.lineTo(11.65, -5.45);
+    slab.absarc(9.85, -5.45, slabR, 0, -Math.PI / 2, true);
+    slab.lineTo(5.0, -7.25);
     slab.closePath();
 
     const flatRoof = new THREE.ExtrudeGeometry(slab, {
@@ -749,42 +759,42 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
 
   const stuccoProps = {
     map: stuccoPBR.map,
-    bumpMap: stuccoPBR.bumpMap,
-    bumpScale: 0.012,
+    normalMap: stuccoPBR.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: stuccoPBR.roughnessMap,
     roughness: 0.88,
   };
 
   const teakProps = {
     map: teakPBR.map,
-    bumpMap: teakPBR.bumpMap,
-    bumpScale: 0.018,
+    normalMap: teakPBR.normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
     roughnessMap: teakPBR.roughnessMap,
-    roughness: 0.62,
+    roughness: 0.58,
   };
 
   const brickProps = {
     map: brickPBR.map,
-    bumpMap: brickPBR.bumpMap,
-    bumpScale: 0.032,
+    normalMap: brickPBR.normalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: brickPBR.roughnessMap,
     roughness: 0.85,
   };
 
   const roofShingleProps = {
     map: roofShinglePBR.map,
-    bumpMap: roofShinglePBR.bumpMap,
-    bumpScale: 0.025,
+    normalMap: roofShinglePBR.normalMap,
+    normalScale: new THREE.Vector2(1.25, 1.25),
     roughnessMap: roofShinglePBR.roughnessMap,
-    roughness: 0.78,
+    roughness: 0.76,
   };
 
   const terracottaProps = {
     map: terracottaPBR.map,
-    bumpMap: terracottaPBR.bumpMap,
-    bumpScale: 0.014,
+    normalMap: terracottaPBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: terracottaPBR.roughnessMap,
-    roughness: 0.56,
+    roughness: 0.52,
   };
 
   return (
@@ -793,18 +803,18 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
       {showFullSite ? (
         <group>
           {/* Lush Tropical Site Lawn */}
-          <mesh position={[6.0, -0.05, 4.0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[64, 52]} />
+          <mesh position={[6.0, -0.05, 0.0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[72, 72]} />
             <meshStandardMaterial map={lawnTex} roughness={0.94} />
           </mesh>
 
           {/* Asphalt Roadway in Front */}
           <mesh position={[6.0, -0.03, 13.6]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[64, 5.4]} />
+            <planeGeometry args={[72, 5.4]} />
             <meshStandardMaterial
               map={asphaltPBR.map}
-              bumpMap={asphaltPBR.bumpMap}
-              bumpScale={0.022}
+              normalMap={asphaltPBR.normalMap}
+              normalScale={new THREE.Vector2(1.0, 1.0)}
               roughnessMap={asphaltPBR.roughnessMap}
               roughness={0.88}
             />
@@ -818,56 +828,56 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
 
           {/* Concrete Sidewalk & Beveled Curb */}
           <mesh position={[6.0, -0.005, 10.75]} receiveShadow>
-            <boxGeometry args={[28, 0.07, 0.65]} />
+            <boxGeometry args={[32, 0.07, 0.65]} />
             <meshStandardMaterial color="#cbc6bb" roughness={0.84} />
           </mesh>
           <mesh position={[6.0, 0.01, 11.02]} receiveShadow>
-            <boxGeometry args={[28, 0.09, 0.14]} />
+            <boxGeometry args={[32, 0.09, 0.14]} />
             <meshStandardMaterial color="#bab4a8" roughness={0.86} />
           </mesh>
 
-          {/* Permeable Grass-Grid Paver Driveway (Front Carport + Right Side Path + Left Side Yard Path) */}
+          {/* Permeable Grass-Grid Paver Driveway (Front Carport + Deep Right & Left Side Garden Paths) */}
           <mesh position={[8.3, 0.01, 8.58]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[6.85, 4.05]} />
             <meshStandardMaterial
               map={paverPBR.map}
-              bumpMap={paverPBR.bumpMap}
-              bumpScale={0.025}
+              normalMap={paverPBR.normalMap}
+              normalScale={new THREE.Vector2(1.1, 1.1)}
               roughnessMap={paverPBR.roughnessMap}
-              roughness={0.88}
+              roughness={0.86}
             />
           </mesh>
-          {/* Right side grass-grid path (rightside_view.png) */}
-          <mesh position={[12.85, 0.008, 3.4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[1.65, 6.4]} />
+          {/* Deep Right Side Grass-Grid Path (z: -6.2 .. 6.6) */}
+          <mesh position={[12.85, 0.008, 0.2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[1.75, 12.8]} />
             <meshStandardMaterial
               map={paverPBR.map}
-              bumpMap={paverPBR.bumpMap}
-              bumpScale={0.025}
+              normalMap={paverPBR.normalMap}
+              normalScale={new THREE.Vector2(1.1, 1.1)}
               roughnessMap={paverPBR.roughnessMap}
-              roughness={0.88}
+              roughness={0.86}
             />
           </mesh>
-          {/* Left side courtyard grass-grid path inside front gate (leftside_view.png) */}
-          <mesh position={[-0.75, 0.008, 4.4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[1.65, 8.6]} />
+          {/* Deep Left Side Courtyard Grass-Grid Path (z: -6.2 .. 8.8) */}
+          <mesh position={[-0.75, 0.008, 1.3]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[1.75, 15.0]} />
             <meshStandardMaterial
               map={paverPBR.map}
-              bumpMap={paverPBR.bumpMap}
-              bumpScale={0.025}
+              normalMap={paverPBR.normalMap}
+              normalScale={new THREE.Vector2(1.1, 1.1)}
               roughnessMap={paverPBR.roughnessMap}
-              roughness={0.88}
+              roughness={0.86}
             />
           </mesh>
 
-          {/* Concrete Stepping Stones along Left & Right Side Paths */}
-          {Array.from({ length: 12 }).map((_, idx) => (
+          {/* Concrete Stepping Stones along Deep Left & Right Side Garden Paths */}
+          {Array.from({ length: 21 }).map((_, idx) => (
             <React.Fragment key={`side-step-${idx}`}>
-              <mesh position={[0.15, 0.014, 0.6 + idx * 0.72]} receiveShadow>
+              <mesh position={[0.14, 0.014, -5.8 + idx * 0.72]} receiveShadow>
                 <boxGeometry args={[0.38, 0.025, 0.38]} />
                 <meshStandardMaterial color="#cac3b6" roughness={0.86} />
               </mesh>
-              <mesh position={[12.02, 0.014, 0.6 + idx * 0.72]} receiveShadow>
+              <mesh position={[12.02, 0.014, -5.8 + idx * 0.72]} receiveShadow>
                 <boxGeometry args={[0.38, 0.025, 0.38]} />
                 <meshStandardMaterial color="#cac3b6" roughness={0.86} />
               </mesh>
@@ -961,90 +971,88 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
               <meshStandardMaterial {...stuccoProps} />
             </mesh>
 
-            {/* Left Property Boundary Wall (x = -1.75, z: -14.0 .. 10.42) */}
-            <mesh position={[-1.75, 0.72, -1.79]} castShadow receiveShadow>
-              <boxGeometry args={[0.2, 1.44, 24.42]} />
+            {/* Left Property Boundary Wall (x = -1.9, z: -22.0 .. 10.42) */}
+            <mesh position={[-1.9, 0.72, -5.79]} castShadow receiveShadow>
+              <boxGeometry args={[0.2, 1.44, 32.42]} />
               <meshStandardMaterial {...stuccoProps} />
             </mesh>
-            <mesh position={[-1.75, 1.46, -1.79]}>
-              <boxGeometry args={[0.24, 0.06, 24.46]} />
+            <mesh position={[-1.9, 1.46, -5.79]}>
+              <boxGeometry args={[0.24, 0.06, 32.46]} />
               <meshStandardMaterial color="#dcd6ca" roughness={0.78} />
             </mesh>
-            {/* Front-left corner return connecting x = -1.75 to x = 0.21 */}
-            <mesh position={[-0.75, 0.72, 10.42]} castShadow receiveShadow>
-              <boxGeometry args={[2.0, 1.44, 0.2]} />
+            <mesh position={[-0.82, 0.72, 10.42]} castShadow receiveShadow>
+              <boxGeometry args={[2.16, 1.44, 0.2]} />
               <meshStandardMaterial {...stuccoProps} />
             </mesh>
 
-            {/* Right Property Boundary Wall (x = 13.85, z: -14.0 .. 8.55) */}
-            <mesh position={[13.85, 0.72, -2.72]} castShadow receiveShadow>
-              <boxGeometry args={[0.2, 1.44, 22.55]} />
+            {/* Right Property Boundary Wall (x = 13.95, z: -22.0 .. 8.55) */}
+            <mesh position={[13.95, 0.72, -6.72]} castShadow receiveShadow>
+              <boxGeometry args={[0.2, 1.44, 30.55]} />
               <meshStandardMaterial {...stuccoProps} />
             </mesh>
-            <mesh position={[13.85, 1.46, -2.72]}>
-              <boxGeometry args={[0.24, 0.06, 22.59]} />
+            <mesh position={[13.95, 1.46, -6.72]}>
+              <boxGeometry args={[0.24, 0.06, 30.59]} />
               <meshStandardMaterial color="#dcd6ca" roughness={0.78} />
             </mesh>
 
-            {/* Rear Property Boundary Wall (z = -14.0, behind Back camera so lawn & stepping stones stay open) */}
-            <mesh position={[6.05, 0.72, -14.0]} castShadow receiveShadow>
-              <boxGeometry args={[15.8, 1.44, 0.2]} />
+            {/* Rear Property Boundary Wall (z = -22.0, behind Back camera) */}
+            <mesh position={[6.02, 0.72, -22.0]} castShadow receiveShadow>
+              <boxGeometry args={[16.05, 1.44, 0.2]} />
               <meshStandardMaterial {...stuccoProps} />
             </mesh>
-            <mesh position={[6.05, 1.46, -14.0]}>
-              <boxGeometry args={[15.84, 0.06, 0.24]} />
+            <mesh position={[6.02, 1.46, -22.0]}>
+              <boxGeometry args={[16.1, 0.06, 0.24]} />
               <meshStandardMaterial color="#dcd6ca" roughness={0.78} />
             </mesh>
           </group>
 
-          {/* ================= BACKYARD STEPPING STONES & REAR PORCH STEPS (backside_view.png) ================= */}
+          {/* ================= BACKYARD STEPPING STONES, REAR PORCH & SIDE ENTRY STEPS ================= */}
           <group>
-            {/* 2 Lower Terracotta-Tiled Steps leading down from Back Porch (g-deck at 0..1.5, y=0.36) */}
-            <mesh position={[3.2, 0.12, -0.18]} castShadow receiveShadow>
+            {/* 2 Lower Terracotta-Tiled Steps leading down from Back Porch (g-deck at -6.5..-4.8, y=0.36) */}
+            <mesh position={[3.2, 0.12, -6.68]} castShadow receiveShadow>
               <boxGeometry args={[3.2, 0.24, 0.36]} />
               <meshStandardMaterial {...terracottaProps} />
             </mesh>
-            <mesh position={[3.2, 0.06, -0.54]} castShadow receiveShadow>
+            <mesh position={[3.2, 0.06, -7.04]} castShadow receiveShadow>
               <boxGeometry args={[3.2, 0.12, 0.36]} />
               <meshStandardMaterial {...terracottaProps} />
             </mesh>
 
             {/* Two parallel columns of square stepping stones across backyard grass */}
-            {Array.from({ length: 5 }).map((_, idx) => (
+            {Array.from({ length: 6 }).map((_, idx) => (
               <React.Fragment key={`back-stone-${idx}`}>
-                <mesh position={[2.65, 0.015, -1.05 - idx * 0.62]} receiveShadow>
+                <mesh position={[2.65, 0.015, -7.55 - idx * 0.62]} receiveShadow>
                   <boxGeometry args={[0.46, 0.03, 0.46]} />
                   <meshStandardMaterial color="#c49d7d" roughness={0.85} />
                 </mesh>
-                <mesh position={[3.75, 0.015, -1.05 - idx * 0.62]} receiveShadow>
+                <mesh position={[3.75, 0.015, -7.55 - idx * 0.62]} receiveShadow>
                   <boxGeometry args={[0.46, 0.03, 0.46]} />
                   <meshStandardMaterial color="#c49d7d" roughness={0.85} />
                 </mesh>
               </React.Fragment>
             ))}
 
-            {/* Left & Right Side Entry Concrete Steps */}
-            {/* Left Side Door Steps (2 steps at x = 0.0..0.55, z = 4.7..5.65) */}
-            <mesh position={[0.32, 0.11, 5.18]} castShadow receiveShadow>
-              <boxGeometry args={[0.56, 0.22, 1.05]} />
+            {/* Left Side Door Steps (2 steps at x = 0.0..0.55, z = 4.0..5.0) */}
+            <mesh position={[0.32, 0.11, 4.5]} castShadow receiveShadow>
+              <boxGeometry args={[0.56, 0.22, 1.1]} />
               <meshStandardMaterial color="#d2ccc0" roughness={0.8} />
             </mesh>
-            <mesh position={[0.14, 0.055, 5.18]} castShadow receiveShadow>
-              <boxGeometry args={[0.56, 0.11, 1.05]} />
+            <mesh position={[0.14, 0.055, 4.5]} castShadow receiveShadow>
+              <boxGeometry args={[0.56, 0.11, 1.1]} />
               <meshStandardMaterial color="#d2ccc0" roughness={0.8} />
             </mesh>
 
-            {/* Right Side Door Steps (3 steps at x = 11.4..12.15, z = 3.85..4.8) */}
-            <mesh position={[11.68, 0.14, 4.32]} castShadow receiveShadow>
-              <boxGeometry args={[0.56, 0.28, 1.05]} />
+            {/* Right Side Door Steps (3 steps at x = 11.4..12.15, z = 2.9..3.9) */}
+            <mesh position={[11.68, 0.14, 3.4]} castShadow receiveShadow>
+              <boxGeometry args={[0.56, 0.28, 1.1]} />
               <meshStandardMaterial color="#d2ccc0" roughness={0.8} />
             </mesh>
-            <mesh position={[11.88, 0.095, 4.32]} castShadow receiveShadow>
-              <boxGeometry args={[0.56, 0.19, 1.05]} />
+            <mesh position={[11.88, 0.095, 3.4]} castShadow receiveShadow>
+              <boxGeometry args={[0.56, 0.19, 1.1]} />
               <meshStandardMaterial color="#d2ccc0" roughness={0.8} />
             </mesh>
-            <mesh position={[12.08, 0.048, 4.32]} castShadow receiveShadow>
-              <boxGeometry args={[0.56, 0.095, 1.05]} />
+            <mesh position={[12.08, 0.048, 3.4]} castShadow receiveShadow>
+              <boxGeometry args={[0.56, 0.095, 1.1]} />
               <meshStandardMaterial color="#d2ccc0" roughness={0.8} />
             </mesh>
           </group>
@@ -1086,11 +1094,26 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
               </group>
             ))}
 
-            {/* Angled Steel V-Columns & Gusset Baseplate on Right */}
+            {/* Angled Steel V-Columns, Gusset Baseplate & Anchor Bolts on Right */}
             <mesh position={[11.52, 0.05, 9.88]} receiveShadow>
               <boxGeometry args={[0.38, 0.1, 0.42]} />
               <meshStandardMaterial color="#9e998e" roughness={0.8} />
             </mesh>
+            <mesh position={[11.52, 0.108, 9.88]}>
+              <boxGeometry args={[0.3, 0.018, 0.34]} />
+              <meshStandardMaterial color="#1f2227" metalness={0.7} roughness={0.35} />
+            </mesh>
+            {[
+              [11.4, 9.75],
+              [11.64, 9.75],
+              [11.4, 10.01],
+              [11.64, 10.01],
+            ].map(([bx, bz], i) => (
+              <mesh key={i} position={[bx, 0.122, bz]}>
+                <cylinderGeometry args={[0.012, 0.012, 0.02, 6]} />
+                <meshStandardMaterial color="#9ca3af" metalness={0.85} roughness={0.25} />
+              </mesh>
+            ))}
             <mesh position={[11.62, 1.52, 10.06]} rotation={[0.08, 0, -0.14]} castShadow>
               <cylinderGeometry args={[0.052, 0.052, 3.02, 16]} />
               <meshStandardMaterial color="#1f2227" metalness={0.65} roughness={0.32} />
@@ -1115,20 +1138,20 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
           <TropicalGardenBed />
           <TropicalPlanter position={[7.35, 0.04, 6.92]} scale={0.85} leafCount={9} seed={41} />
           {/* Left & Right Side Door Pots */}
-          <TropicalPlanter position={[0.08, 0.02, 5.95]} scale={0.78} leafCount={8} seed={43} />
-          <TropicalPlanter position={[11.72, 0.02, 5.05]} scale={0.78} leafCount={8} seed={44} />
-          <TropicalPlanter position={[11.72, 0.02, 3.65]} scale={0.76} leafCount={8} seed={45} />
+          <TropicalPlanter position={[0.08, 0.02, 5.3]} scale={0.8} leafCount={8} seed={43} />
+          <TropicalPlanter position={[11.72, 0.02, 4.18]} scale={0.8} leafCount={8} seed={44} />
+          <TropicalPlanter position={[11.72, 0.02, 2.65]} scale={0.78} leafCount={8} seed={45} />
           {/* Back Porch Terracotta Pots */}
-          <TropicalPlanter position={[1.15, 0.36, 0.18]} scale={0.85} leafCount={9} seed={46} />
-          <TropicalPlanter position={[4.85, 0.36, 0.18]} scale={0.82} leafCount={8} seed={47} />
-          <TropicalPlanter position={[0.92, 0.02, -0.58]} scale={0.92} leafCount={10} seed={48} />
-          <TropicalPlanter position={[1.45, 0.02, -0.82]} scale={0.82} leafCount={9} seed={49} />
+          <TropicalPlanter position={[1.15, 0.36, -6.32]} scale={0.85} leafCount={9} seed={46} />
+          <TropicalPlanter position={[4.85, 0.36, -6.32]} scale={0.82} leafCount={8} seed={47} />
+          <TropicalPlanter position={[0.92, 0.02, -7.08]} scale={0.92} leafCount={10} seed={48} />
+          <TropicalPlanter position={[1.45, 0.02, -7.32]} scale={0.82} leafCount={9} seed={49} />
           <NeighborhoodCanopy />
         </group>
       ) : (
         /* Clean architectural studio plinth when inspecting Ground or Upper cutaway */
-        <mesh position={[6.0, -0.04, 5.0]} receiveShadow>
-          <boxGeometry args={[14.4, 0.08, 13.4]} />
+        <mesh position={[6.0, -0.04, 1.6]} receiveShadow>
+          <boxGeometry args={[14.6, 0.08, 19.6]} />
           <meshStandardMaterial color="#e8e3d9" roughness={0.92} />
         </mesh>
       )}
@@ -1186,9 +1209,9 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
           <TropicalPlanter position={[1.82, HOUSE_META.upperElevation + 0.04, 8.58]} scale={0.76} leafCount={9} seed={51} />
           <TropicalPlanter position={[3.98, HOUSE_META.upperElevation + 0.04, 8.58]} scale={0.76} leafCount={9} seed={52} />
 
-          {/* 2. LEFT UPPER SOLID BALCONY PARAPET, ARCHED CUTOUT & CANTILEVERED TEAK BAY (leftside_view.png) */}
-          <mesh position={[0.6, 3.98, 6.4]} castShadow receiveShadow>
-            <boxGeometry args={[0.22, 1.36, 3.65]} />
+          {/* 2. DEEP LEFT UPPER BALCONY PARAPET, ARCHED CUTOUT & CANTILEVERED TEAK BAY */}
+          <mesh position={[0.6, 3.98, 5.4]} castShadow receiveShadow>
+            <boxGeometry args={[0.22, 1.36, 5.65]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
           {/* Secondary narrow arched opening behind the front oval-arch pod */}
@@ -1201,55 +1224,53 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
           >
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
-          {/* Cantilevered Teak-Clad Bay Concrete Bottom Sill & End Returns */}
-          <mesh position={[0.5, 3.31, 3.05]} castShadow receiveShadow>
-            <boxGeometry args={[0.38, 0.12, 3.16]} />
+          {/* Cantilevered Teak-Clad Bay Concrete Bottom Sill & End Returns (z = -3.0 .. 2.6) */}
+          <mesh position={[0.5, 3.31, -0.2]} castShadow receiveShadow>
+            <boxGeometry args={[0.38, 0.12, 5.66]} />
             <meshStandardMaterial color="#eae4da" roughness={0.84} />
           </mesh>
-          <mesh position={[0.55, 4.67, 1.52]} castShadow receiveShadow>
+          <mesh position={[0.55, 4.67, -2.98]} castShadow receiveShadow>
             <boxGeometry args={[0.24, 2.7, 0.12]} />
             <meshStandardMaterial {...teakProps} />
           </mesh>
-          <mesh position={[0.55, 4.67, 4.58]} castShadow receiveShadow>
+          <mesh position={[0.55, 4.67, 2.58]} castShadow receiveShadow>
             <boxGeometry args={[0.24, 2.7, 0.12]} />
             <meshStandardMaterial {...teakProps} />
           </mesh>
 
-          {/* 3. CONTINUOUS GROUND RAIN-HOOD / SUNSHADE LEDGES (left, right, rear brick) */}
-          <mesh position={[0.38, 2.68, 4.2]} castShadow receiveShadow>
-            <boxGeometry args={[0.44, 0.08, 8.45]} />
+          {/* 3. CONTINUOUS DEEP GROUND RAIN-HOOD / SUNSHADE LEDGES (0.5m projection for crisp window shadows) */}
+          <mesh position={[0.35, 2.68, 0.95]} castShadow receiveShadow>
+            <boxGeometry args={[0.5, 0.085, 14.9]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
-          <mesh position={[11.62, 2.68, 3.95]} castShadow receiveShadow>
-            <boxGeometry args={[0.44, 0.08, 5.3]} />
+          <mesh position={[11.65, 2.68, 0.8]} castShadow receiveShadow>
+            <boxGeometry args={[0.5, 0.085, 11.65]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
-          <mesh position={[8.35, 2.68, 0.9]} castShadow receiveShadow>
-            <boxGeometry args={[6.3, 0.09, 0.82]} />
+          <mesh position={[8.35, 2.68, -5.42]} castShadow receiveShadow>
+            <boxGeometry args={[6.3, 0.09, 0.85]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
 
-          {/* 4. BACK BALCONY & BACK COVERED PORCH (backside_view.png) */}
-          {/* Porch Teak Wood Ceiling Soffit & White Front Fascia Apron */}
-          <mesh position={[2.9, 2.52, 0.78]} receiveShadow>
-            <boxGeometry args={[4.45, 0.06, 1.44]} />
+          {/* 4. BACK BALCONY & BACK COVERED PORCH (z = -6.5 .. -4.8) */}
+          <mesh position={[2.9, 2.52, -5.62]} receiveShadow>
+            <boxGeometry args={[4.45, 0.06, 1.64]} />
             <meshStandardMaterial {...teakProps} />
           </mesh>
-          <mesh position={[2.9, 2.96, 0.11]} castShadow receiveShadow>
+          <mesh position={[2.9, 2.96, -6.39]} castShadow receiveShadow>
             <boxGeometry args={[4.62, 0.92, 0.22]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
-          {/* Upper Back Balcony Solid Curb & White Cheek Wall on Spine (x=5.2) */}
-          <mesh position={[2.9, 3.46, 0.11]} castShadow receiveShadow>
+          <mesh position={[2.9, 3.46, -6.39]} castShadow receiveShadow>
             <boxGeometry args={[4.62, 0.18, 0.22]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
-          <mesh position={[5.15, 4.86, 0.75]} castShadow receiveShadow>
-            <boxGeometry args={[0.2, 2.8, 1.5]} />
+          <mesh position={[5.15, 4.86, -5.65]} castShadow receiveShadow>
+            <boxGeometry args={[0.2, 2.8, 1.7]} />
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
           {/* Back Balcony Dark Metal Vertical Picket Railing */}
-          <group position={[2.9, 3.9, 0.11]}>
+          <group position={[2.9, 3.9, -6.39]}>
             <mesh position={[0, 0.36, 0]} castShadow>
               <boxGeometry args={[4.38, 0.04, 0.04]} />
               <meshStandardMaterial color="#23262c" metalness={0.65} roughness={0.32} />
@@ -1265,77 +1286,72 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
               </mesh>
             ))}
           </group>
-          {/* Back Balcony Terracotta Pots */}
-          <TropicalPlanter position={[1.25, 3.36, 0.45]} scale={0.78} leafCount={9} seed={71} />
-          <TropicalPlanter position={[1.82, 3.36, 0.45]} scale={0.56} leafCount={7} seed={72} />
-          <TropicalPlanter position={[4.32, 3.36, 0.45]} scale={0.78} leafCount={9} seed={73} />
+          <TropicalPlanter position={[1.25, 3.36, -6.02]} scale={0.78} leafCount={9} seed={71} />
+          <TropicalPlanter position={[1.82, 3.36, -6.02]} scale={0.56} leafCount={7} seed={72} />
+          <TropicalPlanter position={[4.32, 3.36, -6.02]} scale={0.78} leafCount={9} seed={73} />
 
-          {/* Outdoor Washbasin & Split-AC Units */}
-          <OutdoorWashbasin position={[0.71, 0.36, 0.55]} />
-          {/* Rear Porch AC above sink */}
-          <SplitACUnit position={[0.84, 2.02, 0.65]} rotationY={Math.PI / 2} />
-          {/* Rear Upper-Left Edge AC (backside_view.png top-right) */}
-          <SplitACUnit position={[0.38, 5.15, 1.15]} rotationY={-Math.PI / 2} />
-          {/* Left Ground Wall Dual AC Units (leftside_view.png) */}
-          <SplitACUnit position={[0.36, 2.98, 1.25]} rotationY={-Math.PI / 2} />
-          <SplitACUnit position={[0.36, 2.98, 2.08]} rotationY={-Math.PI / 2} />
-          {/* Right Ground Wall AC Units (rightside_view.png) */}
-          <SplitACUnit position={[11.64, 1.72, 2.42]} rotationY={Math.PI / 2} />
-          <SplitACUnit position={[11.64, 2.98, 1.92]} rotationY={Math.PI / 2} />
+          {/* Outdoor Washbasin & Split-AC Units with Outlet Piping */}
+          <OutdoorWashbasin position={[0.71, 0.36, -5.85]} />
+          <SplitACUnit position={[0.84, 2.02, -5.75]} rotationY={Math.PI / 2} />
+          <SplitACUnit position={[0.36, 5.15, -5.18]} rotationY={-Math.PI / 2} />
+          {/* Left Ground Wall Dual AC Units */}
+          <SplitACUnit position={[0.35, 2.98, -3.55]} rotationY={-Math.PI / 2} />
+          <SplitACUnit position={[0.35, 2.98, -2.55]} rotationY={-Math.PI / 2} />
+          {/* Right Ground Wall AC Units (1 lower + 1 upper above sunshade) */}
+          <SplitACUnit position={[11.65, 1.72, -0.15]} rotationY={Math.PI / 2} />
+          <SplitACUnit position={[11.65, 2.98, -0.85]} rotationY={Math.PI / 2} />
 
           {/* Architectural Up/Down Wall Sconces across All 4 Facades */}
-          {/* Left ground & upper terrace */}
-          <WallSconce position={[0.48, 1.68, 8.2]} rotationY={-Math.PI / 2} isEvening={isEvening} />
-          <WallSconce position={[0.48, 1.68, 6.95]} rotationY={-Math.PI / 2} isEvening={isEvening} />
-          <WallSconce position={[0.48, 1.68, 5.78]} rotationY={-Math.PI / 2} isEvening={isEvening} />
-          <WallSconce position={[0.48, 1.68, 4.45]} rotationY={-Math.PI / 2} isEvening={isEvening} />
-          <WallSconce position={[1.14, 4.95, 6.75]} rotationY={-Math.PI / 2} isEvening={isEvening} />
+          {/* Left ground & upper recessed terrace */}
+          <WallSconce position={[0.48, 1.68, 8.12]} rotationY={-Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[0.48, 1.68, 6.75]} rotationY={-Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[0.48, 1.68, 5.32]} rotationY={-Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[0.48, 1.68, 3.55]} rotationY={-Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[0.48, 1.68, 1.15]} rotationY={-Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[1.14, 4.95, 6.45]} rotationY={-Math.PI / 2} isEvening={isEvening} />
           {/* Right ground */}
-          <WallSconce position={[11.52, 1.68, 4.95]} rotationY={Math.PI / 2} isEvening={isEvening} />
-          <WallSconce position={[11.52, 1.68, 3.65]} rotationY={Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[11.52, 1.68, 4.22]} rotationY={Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[11.52, 1.68, 2.45]} rotationY={Math.PI / 2} isEvening={isEvening} />
+          <WallSconce position={[11.52, 1.68, -0.35]} rotationY={Math.PI / 2} isEvening={isEvening} />
           {/* Back ground porch & upper balcony */}
-          <WallSconce position={[1.2, 1.68, 1.38]} rotationY={Math.PI} isEvening={isEvening} />
-          <WallSconce position={[4.85, 1.68, 1.38]} rotationY={Math.PI} isEvening={isEvening} />
-          <WallSconce position={[1.35, 4.95, 1.38]} rotationY={Math.PI} isEvening={isEvening} />
-          <WallSconce position={[4.45, 4.95, 1.38]} rotationY={Math.PI} isEvening={isEvening} />
+          <WallSconce position={[1.2, 1.68, -4.92]} rotationY={Math.PI} isEvening={isEvening} />
+          <WallSconce position={[4.85, 1.68, -4.92]} rotationY={Math.PI} isEvening={isEvening} />
+          <WallSconce position={[1.35, 4.95, -4.92]} rotationY={Math.PI} isEvening={isEvening} />
+          <WallSconce position={[4.45, 4.95, -4.92]} rotationY={Math.PI} isEvening={isEvening} />
           {/* Front oval-arch & carport entry sconces */}
           <WallSconce position={[1.45, 4.95, 8.22]} isEvening={isEvening} />
           <WallSconce position={[4.35, 4.95, 8.22]} isEvening={isEvening} />
           <WallSconce position={[5.42, 1.68, 6.72]} isEvening={isEvening} />
 
-          {/* 5. MITERED PITCHED GABLE ROOF (Espresso Shingles + Charcoal Fascia + Teak Soffit) */}
+          {/* 5. DEEP MITERED PITCHED GABLE ROOF (z = -6.75 .. 9.85) */}
           <group>
             <mesh
               geometry={gableRoofShellGeo}
-              position={[0, 0, -0.25]}
+              position={[0, 0, -6.75]}
               castShadow
               receiveShadow
             >
               <meshStandardMaterial {...roofShingleProps} />
             </mesh>
-            {/* Front & Rear Charcoal Metal Rake Trim */}
             <mesh geometry={gableRoofTrimGeo} position={[0, 0, 9.75]} castShadow>
               <meshStandardMaterial color="#272a30" metalness={0.5} roughness={0.4} />
             </mesh>
-            <mesh geometry={gableRoofTrimGeo} position={[0, 0, -0.27]} castShadow>
+            <mesh geometry={gableRoofTrimGeo} position={[0, 0, -6.77]} castShadow>
               <meshStandardMaterial color="#272a30" metalness={0.5} roughness={0.4} />
             </mesh>
-            {/* Teak Wood Plank Soffit */}
-            <mesh geometry={gableRoofSoffitGeo} position={[0, 0, -0.18]} receiveShadow>
+            <mesh geometry={gableRoofSoffitGeo} position={[0, 0, -6.68]} receiveShadow>
               <meshStandardMaterial {...teakProps} />
             </mesh>
-            {/* Charcoal Ridge Cap */}
-            <mesh position={[2.9, 8.66, 4.8]} castShadow>
-              <boxGeometry args={[0.18, 0.08, 10.16]} />
+            <mesh position={[2.9, 8.66, 1.55]} castShadow>
+              <boxGeometry args={[0.18, 0.08, 16.66]} />
               <meshStandardMaterial color="#26292e" metalness={0.5} roughness={0.4} />
             </mesh>
-            {/* Rear Gable Wall Infill Triangle above Back Balcony */}
-            <mesh geometry={rearGableGeo} position={[0.6, 6.27, 1.39]} castShadow receiveShadow>
+            <mesh geometry={rearGableGeo} position={[0.6, 6.27, -4.91]} castShadow receiveShadow>
               <meshStandardMaterial {...stuccoProps} />
             </mesh>
           </group>
 
-          {/* 6. UPPER-RIGHT CURVED BRICK CORNERS (FRONT & BACK) + SWEEPING PARAPET + FLAT ROOF */}
+          {/* 6. UPPER-RIGHT CURVED BRICK CORNERS + SWEEPING PARAPET + DEEP FLAT ROOF SLAB */}
           <mesh geometry={frontBrickCornerGeo} castShadow receiveShadow>
             <meshStandardMaterial {...brickProps} />
           </mesh>
@@ -1352,7 +1368,6 @@ export const ExteriorArchitecture: React.FC<ExteriorArchitectureProps> = ({
             <meshStandardMaterial {...stuccoProps} />
           </mesh>
 
-          {/* Cantilevered Flat Concrete Roof Slab */}
           <mesh
             geometry={flatRoofSlabGeo}
             position={[0, HOUSE_META.upperElevation + HOUSE_META.upperHeight, 0]}

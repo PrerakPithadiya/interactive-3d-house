@@ -74,10 +74,11 @@ export const OffroadSUV: React.FC<{
         <boxGeometry args={[w - 0.24, 0.6, bodyLen - 0.16]} />
         <meshPhysicalMaterial
           color="#1d2127"
-          metalness={0.55}
-          roughness={0.24}
-          clearcoat={0.95}
-          clearcoatRoughness={0.12}
+          metalness={0.62}
+          roughness={0.2}
+          envMapIntensity={1.5}
+          clearcoat={1}
+          clearcoatRoughness={0.08}
         />
       </mesh>
 
@@ -206,9 +207,11 @@ export const OffroadSUV: React.FC<{
           <boxGeometry args={[w - 0.48, 0.52, 0.04]} />
           <meshPhysicalMaterial
             color="#1c2a36"
-            roughness={0.04}
+            roughness={0.03}
             metalness={0.18}
-            reflectivity={0.95}
+            ior={1.52}
+            reflectivity={0.96}
+            envMapIntensity={1.8}
             clearcoat={1}
           />
         </mesh>
@@ -341,10 +344,11 @@ export const AdventureMotorcycle: React.FC<{
           <capsuleGeometry args={[0.135, 0.26, 8, 16]} />
           <meshPhysicalMaterial
             color="#a61d24"
-            metalness={0.45}
-            roughness={0.22}
-            clearcoat={0.92}
-            clearcoatRoughness={0.12}
+            metalness={0.5}
+            roughness={0.18}
+            envMapIntensity={1.55}
+            clearcoat={1}
+            clearcoatRoughness={0.08}
           />
         </mesh>
         {/* Tubular Tank Guard Frame */}

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export interface PBRTextureSet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 }
 
@@ -67,10 +68,67 @@ function finalizeTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = 12;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Converts a grayscale height canvas into a seamless tangent-space RGB Normal Map
+ * using a wrapping 3x3 Sobel gradient kernel for crisp micro-relief lighting.
+ */
+function bumpCanvasToNormalTexture(
+  bumpCanvas: HTMLCanvasElement,
+  repeatX: number,
+  repeatY: number,
+  strength = 2.6
+): THREE.CanvasTexture {
+  const w = bumpCanvas.width;
+  const h = bumpCanvas.height;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  const src = bCtx.getImageData(0, 0, w, h).data;
+  const [normC, normCtx] = createCanvas(w, h);
+  const dst = normCtx.createImageData(w, h);
+
+  const sample = (x: number, y: number): number => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return src[(wy * w + wx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+
+      let nx = -dx * strength;
+      let ny = -dy * strength;
+      let nz = 1.0;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len;
+      ny /= len;
+      nz /= len;
+
+      const idx = (y * w + x) * 4;
+      dst.data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      dst.data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      dst.data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      dst.data[idx + 3] = 255;
+    }
+  }
+
+  normCtx.putImageData(dst, 0, 0);
+  return finalizeTexture(normC, repeatX, repeatY, false);
 }
 
 /* ============================================================================
@@ -172,6 +230,7 @@ export function getBrickTextures(): PBRTextureSet {
   cachedBrickSet = {
     map: finalizeTexture(diffC, 1, 1, true),
     bumpMap: finalizeTexture(bumpC, 1, 1, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 1, 1, 3.2),
     roughnessMap: finalizeTexture(roughC, 1, 1, false),
   };
   return cachedBrickSet;
@@ -231,6 +290,7 @@ export function getStuccoTextures(): PBRTextureSet {
   cachedStuccoSet = {
     map: finalizeTexture(diffC, 3, 3, true),
     bumpMap: finalizeTexture(bumpC, 3, 3, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 3, 3, 1.4),
     roughnessMap: finalizeTexture(roughC, 3, 3, false),
   };
   return cachedStuccoSet;
@@ -323,6 +383,7 @@ export function getTeakTextures(): PBRTextureSet {
   cachedTeakSet = {
     map: finalizeTexture(diffC, 1, 1, true),
     bumpMap: finalizeTexture(bumpC, 1, 1, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 1, 1, 2.4),
     roughnessMap: finalizeTexture(roughC, 1, 1, false),
   };
   return cachedTeakSet;
@@ -410,6 +471,7 @@ export function getWoodFloorTextures(): PBRTextureSet {
   cachedWoodFloorSet = {
     map: finalizeTexture(diffC, 2.5, 2.5, true),
     bumpMap: finalizeTexture(bumpC, 2.5, 2.5, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 2.5, 2.5, 2.0),
     roughnessMap: finalizeTexture(roughC, 2.5, 2.5, false),
   };
   return cachedWoodFloorSet;
@@ -526,6 +588,7 @@ export function getGrassPaverTextures(): PBRTextureSet {
   cachedPaverSet = {
     map: finalizeTexture(diffC, 4.2, 2.8, true),
     bumpMap: finalizeTexture(bumpC, 4.2, 2.8, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 4.2, 2.8, 2.8),
     roughnessMap: finalizeTexture(roughC, 4.2, 2.8, false),
   };
   return cachedPaverSet;
@@ -578,6 +641,7 @@ export function getTerrazzoTextures(): PBRTextureSet {
   cachedTerrazzoSet = {
     map: finalizeTexture(diffC, 2.5, 2.5, true),
     bumpMap: finalizeTexture(bumpC, 2.5, 2.5, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 2.5, 2.5, 1.0),
     roughnessMap: finalizeTexture(roughC, 2.5, 2.5, false),
   };
   return cachedTerrazzoSet;
@@ -635,6 +699,7 @@ export function getAsphaltTextures(): PBRTextureSet {
   cachedAsphaltSet = {
     map: finalizeTexture(diffC, 6, 1.5, true),
     bumpMap: finalizeTexture(bumpC, 6, 1.5, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 6, 1.5, 2.5),
     roughnessMap: finalizeTexture(roughC, 6, 1.5, false),
   };
   return cachedAsphaltSet;
@@ -744,6 +809,7 @@ export function getRoofShingleTextures(): PBRTextureSet {
   cachedRoofShingleSet = {
     map: finalizeTexture(diffC, 3.2, 4.2, true),
     bumpMap: finalizeTexture(bumpC, 3.2, 4.2, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 3.2, 4.2, 3.4),
     roughnessMap: finalizeTexture(roughC, 3.2, 4.2, false),
   };
   return cachedRoofShingleSet;
@@ -804,7 +870,173 @@ export function getTerracottaTileTextures(): PBRTextureSet {
   cachedTerracottaTileSet = {
     map: finalizeTexture(diffC, 2.2, 1.4, true),
     bumpMap: finalizeTexture(bumpC, 2.2, 1.4, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 2.2, 1.4, 2.6),
     roughnessMap: finalizeTexture(roughC, 2.2, 1.4, false),
   };
   return cachedTerracottaTileSet;
+}
+
+/* ============================================================================
+ * 10. BOTANICAL FOLIAGE & PALM BARK PBR SETS (Diffuse + Normal + Roughness)
+ * ========================================================================== */
+let cachedBarkSet: PBRTextureSet | null = null;
+export function getPalmBarkTextures(): PBRTextureSet {
+  if (cachedBarkSet) return cachedBarkSet;
+  const size = 512;
+  const [diffC, diffCtx] = createCanvas(size, size);
+  const [bumpC, bumpCtx] = createCanvas(size, size);
+  const [roughC, roughCtx] = createCanvas(size, size);
+
+  diffCtx.fillStyle = '#705e4f';
+  diffCtx.fillRect(0, 0, size, size);
+  bumpCtx.fillStyle = 'rgb(160, 160, 160)';
+  bumpCtx.fillRect(0, 0, size, size);
+  roughCtx.fillStyle = 'rgb(228, 228, 228)';
+  roughCtx.fillRect(0, 0, size, size);
+
+  const rings = 24;
+  const rh = size / rings;
+  for (let r = 0; r < rings; r++) {
+    const shade = (hash2(r, 1, 950) - 0.5) * 24;
+    diffCtx.fillStyle = `rgb(${112 + shade}, ${94 + shade * 0.8}, ${78 + shade * 0.7})`;
+    diffCtx.fillRect(0, r * rh, size, rh - 3);
+    diffCtx.fillStyle = 'rgba(36, 28, 22, 0.55)';
+    diffCtx.fillRect(0, (r + 1) * rh - 3.5, size, 3.5);
+
+    bumpCtx.fillStyle = `rgb(${175 + Math.round(shade)}, ${175 + Math.round(shade)}, ${175 + Math.round(shade)})`;
+    bumpCtx.fillRect(0, r * rh, size, rh - 3);
+    bumpCtx.fillStyle = 'rgb(55, 55, 55)';
+    bumpCtx.fillRect(0, (r + 1) * rh - 3.5, size, 3.5);
+  }
+  // Vertical fibrous bark streaks
+  for (let i = 0; i < 1200; i++) {
+    const sx = hash2(i, 1, 951) * size;
+    const sy = hash2(i, 2, 951) * size;
+    diffCtx.fillStyle = i % 2 === 0 ? 'rgba(40,30,22,0.18)' : 'rgba(165,148,132,0.14)';
+    diffCtx.fillRect(sx, sy, 2, 16);
+    bumpCtx.fillStyle = i % 2 === 0 ? 'rgba(90,90,90,0.35)' : 'rgba(220,220,220,0.3)';
+    bumpCtx.fillRect(sx, sy, 2, 16);
+  }
+
+  cachedBarkSet = {
+    map: finalizeTexture(diffC, 1, 4, true),
+    bumpMap: finalizeTexture(bumpC, 1, 4, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 1, 4, 3.0),
+    roughnessMap: finalizeTexture(roughC, 1, 4, false),
+  };
+  return cachedBarkSet;
+}
+
+let cachedLeafSet: PBRTextureSet | null = null;
+export function getTropicalLeafTextures(): PBRTextureSet {
+  if (cachedLeafSet) return cachedLeafSet;
+  const size = 512;
+  const [diffC, diffCtx] = createCanvas(size, size);
+  const [bumpC, bumpCtx] = createCanvas(size, size);
+  const [roughC, roughCtx] = createCanvas(size, size);
+
+  const diffImg = diffCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size; // 0 (base) -> 1 (tip)
+    for (let x = 0; x < size; x++) {
+      const u = x / size; // 0..1 across width, 0.5 is midrib
+      const distMid = Math.abs(u - 0.5) * 2;
+      const midrib = Math.exp(-Math.pow(distMid / 0.045, 2));
+      // Angled secondary veins radiating from midrib toward leaf tip
+      const veinPhase = (v * 14 - distMid * 4.5) * Math.PI * 2;
+      const secVein = Math.pow(Math.max(0, Math.cos(veinPhase)), 8) * (1 - midrib) * (1 - distMid * 0.45);
+      const cell = fbm(u * 14, v * 14, 3, 32, 1501);
+
+      const bright = midrib * 48 + secVein * 24 + (cell - 0.5) * 18;
+      const idx = (y * size + x) * 4;
+      diffImg.data[idx] = Math.min(255, Math.max(0, Math.round(72 + bright * 0.9)));
+      diffImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(126 + bright)));
+      diffImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(48 + bright * 0.45)));
+      diffImg.data[idx + 3] = 255;
+
+      const bh = Math.min(255, Math.max(0, Math.round(128 + midrib * 95 + secVein * 50 + (cell - 0.5) * 24)));
+      bumpImg.data[idx] = bh;
+      bumpImg.data[idx + 1] = bh;
+      bumpImg.data[idx + 2] = bh;
+      bumpImg.data[idx + 3] = 255;
+
+      // Waxy cuticle (lower roughness on lamina, slightly rougher on veins)
+      const rv = Math.min(255, Math.max(40, Math.round(82 + midrib * 55 + secVein * 28 + (cell - 0.5) * 22)));
+      roughImg.data[idx] = rv;
+      roughImg.data[idx + 1] = rv;
+      roughImg.data[idx + 2] = rv;
+      roughImg.data[idx + 3] = 255;
+    }
+  }
+
+  diffCtx.putImageData(diffImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  cachedLeafSet = {
+    map: finalizeTexture(diffC, 1, 1, true),
+    bumpMap: finalizeTexture(bumpC, 1, 1, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 1, 1, 2.2),
+    roughnessMap: finalizeTexture(roughC, 1, 1, false),
+  };
+  return cachedLeafSet;
+}
+
+let cachedBananaLeafSet: PBRTextureSet | null = null;
+export function getBananaLeafTextures(): PBRTextureSet {
+  if (cachedBananaLeafSet) return cachedBananaLeafSet;
+  const size = 512;
+  const [diffC, diffCtx] = createCanvas(size, size);
+  const [bumpC, bumpCtx] = createCanvas(size, size);
+  const [roughC, roughCtx] = createCanvas(size, size);
+
+  const diffImg = diffCtx.createImageData(size, size);
+  const bumpImg = bumpCtx.createImageData(size, size);
+  const roughImg = roughCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const distMid = Math.abs(u - 0.5) * 2;
+      const midrib = Math.exp(-Math.pow(distMid / 0.055, 2));
+      // Dense parallel lateral veins characteristic of banana/bird-of-paradise leaves
+      const latWave = Math.sin((v * 34 - distMid * 2.2) * Math.PI * 2) * 0.5 + 0.5;
+      const cell = fbm(u * 12, v * 12, 3, 32, 1601);
+      const sunTint = (1 - v) * 14 + (cell - 0.5) * 16;
+
+      const idx = (y * size + x) * 4;
+      diffImg.data[idx] = Math.min(255, Math.max(0, Math.round(92 + midrib * 48 + latWave * 14 + sunTint * 0.7)));
+      diffImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(146 + midrib * 40 + latWave * 18 + sunTint)));
+      diffImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(52 + midrib * 22 + latWave * 8)));
+      diffImg.data[idx + 3] = 255;
+
+      const bh = Math.min(255, Math.max(0, Math.round(120 + midrib * 95 + latWave * 36)));
+      bumpImg.data[idx] = bh;
+      bumpImg.data[idx + 1] = bh;
+      bumpImg.data[idx + 2] = bh;
+      bumpImg.data[idx + 3] = 255;
+
+      const rv = Math.min(255, Math.max(45, Math.round(86 + midrib * 45 + (1 - latWave) * 18)));
+      roughImg.data[idx] = rv;
+      roughImg.data[idx + 1] = rv;
+      roughImg.data[idx + 2] = rv;
+      roughImg.data[idx + 3] = 255;
+    }
+  }
+
+  diffCtx.putImageData(diffImg, 0, 0);
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+
+  cachedBananaLeafSet = {
+    map: finalizeTexture(diffC, 1, 1, true),
+    bumpMap: finalizeTexture(bumpC, 1, 1, false),
+    normalMap: bumpCanvasToNormalTexture(bumpC, 1, 1, 2.4),
+    roughnessMap: finalizeTexture(roughC, 1, 1, false),
+  };
+  return cachedBananaLeafSet;
 }

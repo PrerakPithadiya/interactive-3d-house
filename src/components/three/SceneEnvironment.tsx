@@ -1,11 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer, Sky } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 interface SceneEnvironmentProps {
@@ -15,10 +17,194 @@ interface SceneEnvironmentProps {
   isCutaway: boolean;
 }
 
+const PhotographicFinishShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uVignette: { value: 0.22 },
+    uContrast: { value: 1.06 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uVignette;
+    uniform float uContrast;
+    varying vec2 vUv;
+
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 col = tex.rgb;
+
+      // Gentle photographic S-curve contrast without crushing architectural shadows
+      col = mix(col, (col - 0.5) * uContrast + 0.5, 0.45);
+      col = max(col, vec3(0.0));
+
+      // Subtle full-frame architectural lens vignette
+      vec2 centered = vUv - 0.5;
+      float dist = dot(centered, centered);
+      float vig = 1.0 - smoothstep(0.18, 0.78, dist) * uVignette;
+      col *= vig;
+
+      gl_FragColor = vec4(col, tex.a);
+    }
+  `,
+};
+
+/**
+ * Custom GLSL Atmospheric Sky + Multi-Octave FBM Volumetric Cumulus Cloud Dome
+ * matching sunlit tropical Kerala daylight, golden hour, and starry dusk/night.
+ */
+const VolumetricSkyDome: React.FC<{
+  sunPos: [number, number, number];
+  isEvening: boolean;
+  isNight: boolean;
+}> = ({ sunPos, isEvening, isNight }) => {
+  const matRef = useRef<THREE.ShaderMaterial>(null);
+
+  const uniforms = useMemo(
+    () => ({
+      uSunDir: { value: new THREE.Vector3(...sunPos).normalize() },
+      uIsEvening: { value: isEvening ? 1.0 : 0.0 },
+      uIsNight: { value: isNight ? 1.0 : 0.0 },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  useEffect(() => {
+    if (!matRef.current) return;
+    matRef.current.uniforms.uSunDir.value.set(...sunPos).normalize();
+    matRef.current.uniforms.uIsEvening.value = isEvening ? 1.0 : 0.0;
+    matRef.current.uniforms.uIsNight.value = isNight ? 1.0 : 0.0;
+  }, [sunPos, isEvening, isNight]);
+
+  const vertexShader = /* glsl */ `
+    varying vec3 vWorldDir;
+    void main() {
+      vWorldDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `;
+
+  const fragmentShader = /* glsl */ `
+    uniform vec3 uSunDir;
+    uniform float uIsEvening;
+    uniform float uIsNight;
+    varying vec3 vWorldDir;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+      for (int i = 0; i < 5; i++) {
+        v += a * noise(p);
+        p = rot * p * 2.04 + vec2(1.7, 9.2);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec3 dir = normalize(vWorldDir);
+      float h = clamp(dir.y, 0.0, 1.0);
+
+      // Day / Golden Hour / Night sky palettes
+      vec3 dayZenith = vec3(0.24, 0.50, 0.82);
+      vec3 dayHorizon = vec3(0.75, 0.87, 0.96);
+      vec3 eveZenith = vec3(0.22, 0.27, 0.44);
+      vec3 eveHorizon = vec3(0.92, 0.63, 0.45);
+      vec3 nightZenith = vec3(0.03, 0.05, 0.11);
+      vec3 nightHorizon = vec3(0.08, 0.12, 0.20);
+
+      vec3 zenith = mix(dayZenith, eveZenith, uIsEvening);
+      zenith = mix(zenith, nightZenith, uIsNight);
+      vec3 horizon = mix(dayHorizon, eveHorizon, uIsEvening);
+      horizon = mix(horizon, nightHorizon, uIsNight);
+
+      vec3 sky = mix(horizon, zenith, pow(h, 0.52));
+
+      // Mie solar aureole & sun disc
+      float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+      vec3 sunGlowColor = mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.66, 0.34), uIsEvening);
+      sky += sunGlowColor * pow(sunDot, 12.0) * (1.0 - uIsNight * 0.85) * 0.38;
+      sky += sunGlowColor * smoothstep(0.9985, 0.9997, sunDot) * (1.0 - uIsNight) * 2.4;
+
+      // Projected sunlit cumulus cloud deck
+      if (dir.y > 0.015) {
+        vec2 uv = dir.xz / (dir.y + 0.16) * 1.45;
+        float n1 = fbm(uv + vec2(2.3, -1.7));
+        float n2 = fbm(uv * 2.1 - vec2(4.1, 3.2));
+        float density = smoothstep(0.47, 0.78, n1 * 0.72 + n2 * 0.34);
+
+        // Directional self-shadowing inside clouds
+        vec2 sunStep = normalize(uSunDir.xz + vec2(0.001)) * 0.085;
+        float shadowSample = fbm(uv + sunStep + vec2(2.3, -1.7));
+        float lit = clamp(0.55 + (n1 - shadowSample) * 3.4, 0.18, 1.0);
+
+        vec3 cloudLit = mix(vec3(1.02, 1.01, 0.99), vec3(1.0, 0.80, 0.62), uIsEvening);
+        cloudLit = mix(cloudLit, vec3(0.20, 0.24, 0.34), uIsNight);
+        vec3 cloudShadow = mix(vec3(0.67, 0.74, 0.84), vec3(0.54, 0.44, 0.48), uIsEvening);
+        cloudShadow = mix(cloudShadow, vec3(0.09, 0.11, 0.18), uIsNight);
+
+        vec3 cloudCol = mix(cloudShadow, cloudLit, lit);
+        float horizonFade = smoothstep(0.015, 0.22, dir.y);
+        sky = mix(sky, cloudCol, density * horizonFade * 0.88);
+      }
+
+      // Subtle night starfield
+      if (uIsNight > 0.05 && dir.y > 0.05) {
+        float star = hash21(floor(dir.xz / (dir.y + 0.25) * 240.0));
+        float twinkle = smoothstep(0.9965, 0.9998, star) * smoothstep(0.05, 0.35, dir.y);
+        sky += vec3(0.85, 0.90, 1.0) * twinkle * uIsNight * 0.9;
+      }
+
+      gl_FragColor = vec4(sky, 1.0);
+    }
+  `;
+
+  return (
+    <mesh scale={[120, 120, 120]} frustumCulled={false}>
+      <sphereGeometry args={[1, 48, 32]} />
+      <shaderMaterial
+        ref={matRef}
+        uniforms={uniforms}
+        vertexShader={vertexShader}
+        fragmentShader={fragmentShader}
+        side={THREE.BackSide}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+};
+
 interface ComposerBundle {
   composer: EffectComposer;
   gtaoPass: GTAOPass;
   bloomPass: UnrealBloomPass;
+  smaaPass: SMAAPass;
+  lensPass: ShaderPass;
 }
 
 const PostProcessingRig: React.FC<{ isCutaway: boolean }> = ({ isCutaway }) => {
@@ -43,39 +229,55 @@ const PostProcessingRig: React.FC<{ isCutaway: boolean }> = ({ isCutaway }) => {
 
     const gtao = new GTAOPass(scene, camera, size.width, size.height);
     gtao.output = GTAOPass.OUTPUT.Default;
-    gtao.blendIntensity = isCutaway ? 0.52 : 0.68;
+    gtao.blendIntensity = isCutaway ? 0.54 : 0.72;
     gtao.updateGtaoMaterial({
-      radius: 0.48,
-      distanceExponent: 1.85,
-      thickness: 1.0,
+      radius: 0.56,
+      distanceExponent: 1.75,
+      thickness: 1.05,
       scale: 1.0,
-      samples: 14,
+      samples: 16,
     });
     gtao.updatePdMaterial({
       lumaPhi: 10,
       depthPhi: 2,
-      normalPhi: 3,
+      normalPhi: 3.2,
       radius: 4,
     });
     comp.addPass(gtao);
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(size.width, size.height),
-      isCutaway ? 0.04 : 0.075,
-      0.35,
-      0.97
+      isCutaway ? 0.035 : 0.085,
+      0.38,
+      0.94
     );
     comp.addPass(bloom);
+
+    const smaa = new SMAAPass();
+    comp.addPass(smaa);
+
+    const lens = new ShaderPass(PhotographicFinishShader);
+    lens.uniforms.uVignette.value = isCutaway ? 0.08 : 0.22;
+    lens.uniforms.uContrast.value = isCutaway ? 1.02 : 1.07;
+    comp.addPass(lens);
 
     const outputPass = new OutputPass();
     comp.addPass(outputPass);
 
-    bundleRef.current = { composer: comp, gtaoPass: gtao, bloomPass: bloom };
+    bundleRef.current = {
+      composer: comp,
+      gtaoPass: gtao,
+      bloomPass: bloom,
+      smaaPass: smaa,
+      lensPass: lens,
+    };
 
     return () => {
       bundleRef.current = null;
       gtao.dispose();
       bloom.dispose();
+      smaa.dispose();
+      lens.dispose();
       comp.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,16 +286,20 @@ const PostProcessingRig: React.FC<{ isCutaway: boolean }> = ({ isCutaway }) => {
   useEffect(() => {
     const bundle = bundleRef.current;
     if (!bundle) return;
-    bundle.gtaoPass.blendIntensity = isCutaway ? 0.52 : 0.68;
-    bundle.bloomPass.strength = isCutaway ? 0.04 : 0.075;
+    bundle.gtaoPass.blendIntensity = isCutaway ? 0.54 : 0.72;
+    bundle.bloomPass.strength = isCutaway ? 0.035 : 0.085;
+    bundle.lensPass.uniforms.uVignette.value = isCutaway ? 0.08 : 0.22;
+    bundle.lensPass.uniforms.uContrast.value = isCutaway ? 1.02 : 1.07;
   }, [isCutaway]);
 
   useEffect(() => {
     const bundle = bundleRef.current;
     if (!bundle) return;
-    bundle.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    bundle.composer.setPixelRatio(dpr);
     bundle.composer.setSize(size.width, size.height);
     bundle.gtaoPass.setSize(size.width, size.height);
+    bundle.smaaPass.setSize(size.width * dpr, size.height * dpr);
   }, [size.width, size.height]);
 
   useFrame(() => {
@@ -111,58 +317,76 @@ export const SceneEnvironment: React.FC<SceneEnvironmentProps> = ({
 }) => {
   return (
     <>
-      {/* Physical Atmospheric Sky (Site views: Full 3D, Exterior, Walk, Interior) */}
-      {!isCutaway && !isNight && (
-        <Sky
-          distance={4500}
-          sunPosition={sunPos}
-          turbidity={isEvening ? 6.0 : 1.7}
-          rayleigh={isEvening ? 2.2 : 0.72}
-          mieCoefficient={0.0015}
-          mieDirectionalG={0.76}
-        />
+      {/* Volumetric GLSL Cumulus Cloud & Atmospheric Sky Dome */}
+      {!isCutaway && (
+        <VolumetricSkyDome sunPos={sunPos} isEvening={isEvening} isNight={isNight} />
       )}
 
-      {/* Procedural HDR Image-Based Lighting for true glass, metal, car paint & stucco reflections */}
+      {/* Rich Multi-Ring HDR IBL for Realistic Glass Sky/Canopy Reflections & Metallic Clearcoat */}
       <Environment
         key={isNight ? 'night' : isEvening ? 'evening' : 'day'}
         resolution={256}
         frames={1}
-        environmentIntensity={isNight ? 0.35 : isEvening ? 0.65 : 0.85}
+        environmentIntensity={isNight ? 0.38 : isEvening ? 0.72 : 1.02}
       >
-        {/* Overhead Sky Dome */}
+        {/* Overhead Sky Vault */}
         <Lightformer
           form="rect"
-          intensity={isNight ? 0.4 : isEvening ? 1.1 : 1.8}
-          color={isNight ? '#34476e' : isEvening ? '#e8b48e' : '#cfe5fa'}
-          scale={[30, 30, 1]}
-          position={[0, 12, 0]}
+          intensity={isNight ? 0.4 : isEvening ? 1.2 : 2.1}
+          color={isNight ? '#34476e' : isEvening ? '#e8b48e' : '#bfe0fc'}
+          scale={[34, 34, 1]}
+          position={[0, 14, 0]}
           rotation={[Math.PI / 2, 0, 0]}
         />
-        {/* Primary Warm Sun Bounce Ring */}
+        {/* Sunlit Cloud Bank Reflections (shows bright cloud patches in window glass & SUV hood!) */}
         <Lightformer
           form="circle"
-          intensity={isNight ? 0.5 : isEvening ? 3.4 : 4.2}
+          intensity={isNight ? 0.2 : isEvening ? 2.8 : 4.2}
+          color={isNight ? '#586d96' : isEvening ? '#ffd3a3' : '#ffffff'}
+          scale={[10, 6, 1]}
+          position={[-6, 10, 12]}
+          target={[0, 2, 0]}
+        />
+        <Lightformer
+          form="circle"
+          intensity={isNight ? 0.2 : isEvening ? 2.4 : 3.4}
+          color={isNight ? '#4f628c' : isEvening ? '#ffbe82' : '#fffdf8'}
+          scale={[9, 5, 1]}
+          position={[9, 9, 10]}
+          target={[0, 2, 0]}
+        />
+        {/* Primary Warm Sun Specular Highlight */}
+        <Lightformer
+          form="circle"
+          intensity={isNight ? 0.55 : isEvening ? 3.8 : 5.0}
           color={isNight ? '#8ca8e0' : isEvening ? '#ffc480' : '#fff6e3'}
           scale={[6, 6, 1]}
           position={sunPos}
           target={[0, 2, 0]}
         />
-        {/* Soft Cool Sky Fill Side */}
+        {/* Tropical Canopy Green Side Bounce (natural foliage reflection in side windows) */}
         <Lightformer
           form="rect"
-          intensity={isNight ? 0.3 : 1.2}
-          color={isNight ? '#24314a' : '#dcecf9'}
-          scale={[24, 10, 1]}
-          position={[-14, 5, 8]}
+          intensity={isNight ? 0.2 : 1.15}
+          color={isNight ? '#1d2b24' : '#587d48'}
+          scale={[28, 8, 1]}
+          position={[-16, 3.5, 0]}
           target={[0, 2, 0]}
         />
-        {/* Warm Tropical Ground Bounce */}
         <Lightformer
           form="rect"
-          intensity={isNight ? 0.15 : 0.75}
-          color="#b5a58d"
-          scale={[30, 30, 1]}
+          intensity={isNight ? 0.2 : 1.15}
+          color={isNight ? '#1d2b24' : '#5e834d'}
+          scale={[28, 8, 1]}
+          position={[16, 3.5, 0]}
+          target={[0, 2, 0]}
+        />
+        {/* Warm Sandstone & Lawn Ground Bounce */}
+        <Lightformer
+          form="rect"
+          intensity={isNight ? 0.15 : 0.85}
+          color="#a89e84"
+          scale={[36, 36, 1]}
           position={[0, -5, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
         />
@@ -172,8 +396,8 @@ export const SceneEnvironment: React.FC<SceneEnvironmentProps> = ({
       {isCutaway && (
         <ContactShadows
           position={[0, 0.01, 0]}
-          opacity={0.42}
-          scale={20}
+          opacity={0.44}
+          scale={24}
           blur={2.1}
           far={4.5}
           color="#24201a"

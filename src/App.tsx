@@ -379,7 +379,7 @@ export function App() {
         <div className="pointer-events-auto flex items-center gap-4 rounded-full bg-white/90 backdrop-blur-md px-4 py-1.5 shadow-sm border border-black/8">
           {mode === 'plan' ? (
             <span className="text-[11.5px] text-neutral-500 font-medium">
-              Draft · 10.8 × 9.5 m building · 12.0 × 10.5 m plot
+              Draft · 10.8 × 15.5 m building · 12.0 × 19.0 m plot
             </span>
           ) : (
             <>
