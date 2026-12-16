@@ -59,6 +59,47 @@ const SheerCurtains: React.FC<{
   );
 };
 
+/** BoxGeometry with real-world meter UV scaling so brick, teak, and stucco never stretch */
+const ScaledWallBox: React.FC<{
+  width: number;
+  height: number;
+  depth: number;
+  uScale: number;
+  vScale: number;
+  position?: [number, number, number];
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  children: React.ReactNode;
+}> = ({ width, height, depth, uScale, vScale, position = [0, 0, 0], castShadow, receiveShadow, children }) => {
+  const geo = useMemo(() => {
+    const g = new THREE.BoxGeometry(width, height, depth);
+    const uv = g.attributes.uv;
+    const faceDims: Array<[number, number]> = [
+      [depth, height], // +X
+      [depth, height], // -X
+      [width, depth],  // +Y
+      [width, depth],  // -Y
+      [width, height], // +Z
+      [width, height], // -Z
+    ];
+    for (let f = 0; f < 6; f++) {
+      const [fw, fh] = faceDims[f];
+      for (let v = 0; v < 4; v++) {
+        const idx = f * 4 + v;
+        uv.setXY(idx, uv.getX(idx) * fw * uScale, uv.getY(idx) * fh * vScale);
+      }
+    }
+    uv.needsUpdate = true;
+    return g;
+  }, [width, height, depth, uScale, vScale]);
+
+  return (
+    <mesh geometry={geo} position={position} castShadow={castShadow} receiveShadow={receiveShadow}>
+      {children}
+    </mesh>
+  );
+};
+
 const WallSegment3D: React.FC<{
   wall: WallDef;
   baseY: number;
@@ -109,44 +150,51 @@ const WallSegment3D: React.FC<{
     wall.material === 'brick'
       ? {
           map: brickPBR.map,
-          bumpMap: brickPBR.bumpMap,
-          bumpScale: 0.03,
+          normalMap: brickPBR.normalMap,
+          normalScale: new THREE.Vector2(1.15, 1.15),
           roughnessMap: brickPBR.roughnessMap,
           roughness: 0.85,
         }
       : wall.material === 'teak-clad'
         ? {
             map: teakPBR.map,
-            bumpMap: teakPBR.bumpMap,
-            bumpScale: 0.022,
+            normalMap: teakPBR.normalMap,
+            normalScale: new THREE.Vector2(1.0, 1.0),
             roughnessMap: teakPBR.roughnessMap,
-            roughness: 0.58,
+            roughness: 0.56,
           }
         : wall.material === 'stucco'
           ? {
               map: stuccoPBR.map,
-              bumpMap: stuccoPBR.bumpMap,
-              bumpScale: 0.012,
+              normalMap: stuccoPBR.normalMap,
+              normalScale: new THREE.Vector2(0.75, 0.75),
               roughnessMap: stuccoPBR.roughnessMap,
               roughness: 0.88,
             }
           : {
               color: '#f2eee6',
-              bumpMap: stuccoPBR.bumpMap,
-              bumpScale: 0.005,
+              normalMap: stuccoPBR.normalMap,
+              normalScale: new THREE.Vector2(0.35, 0.35),
               roughness: 0.84,
             };
 
   const teakProps = {
     map: teakPBR.map,
-    bumpMap: teakPBR.bumpMap,
-    bumpScale: 0.015,
+    normalMap: teakPBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: teakPBR.roughnessMap,
-    roughness: 0.58,
+    roughness: 0.56,
   };
 
   const isExteriorWall =
     wall.material === 'stucco' || wall.material === 'brick' || wall.material === 'teak-clad';
+
+  const uvScale =
+    wall.material === 'brick'
+      ? { u: 0.42, v: 0.42 }
+      : wall.material === 'teak-clad'
+        ? { u: 0.55, v: 0.45 }
+        : { u: 0.35, v: 0.35 };
 
   return (
     <group position={[wall.x1, baseY, wall.z1]} rotation={[0, -angle, 0]}>
@@ -156,10 +204,18 @@ const WallSegment3D: React.FC<{
         if (segW < 0.01) return null;
         return (
           <group key={`seg-${idx}`} position={[s + segW / 2, 0, 0]}>
-            <mesh position={[0, wall.height / 2, 0]} castShadow receiveShadow>
-              <boxGeometry args={[segW, wall.height, wall.thickness]} />
+            <ScaledWallBox
+              width={segW}
+              height={wall.height}
+              depth={wall.thickness}
+              uScale={uvScale.u}
+              vScale={uvScale.v}
+              position={[0, wall.height / 2, 0]}
+              castShadow
+              receiveShadow
+            >
               <meshStandardMaterial {...wallMatProps} />
-            </mesh>
+            </ScaledWallBox>
             {/* Architectural Skirting / Baseboard */}
             {!isExteriorWall && (
               <mesh position={[0, 0.055, 0]}>
@@ -178,7 +234,7 @@ const WallSegment3D: React.FC<{
         );
       })}
 
-      {/* Openings: Sill, Header, Multi-Part Teak Frames, Glazing & Sheer Curtains */}
+      {/* Openings: Sill, Header, Recessed Teak Frames, Glazing & Sheer Curtains */}
       {openings.map((op: OpeningDef) => {
         const cx = op.offset + op.width / 2;
         const headerH = Math.max(0, wall.height - (op.sillHeight + op.height));
@@ -188,14 +244,22 @@ const WallSegment3D: React.FC<{
             {/* Sill wall below window */}
             {op.sillHeight > 0.01 && (
               <group>
-                <mesh position={[0, op.sillHeight / 2, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[op.width, op.sillHeight, wall.thickness]} />
+                <ScaledWallBox
+                  width={op.width}
+                  height={op.sillHeight}
+                  depth={wall.thickness}
+                  uScale={uvScale.u}
+                  vScale={uvScale.v}
+                  position={[0, op.sillHeight / 2, 0]}
+                  castShadow
+                  receiveShadow
+                >
                   <meshStandardMaterial {...wallMatProps} />
-                </mesh>
-                {/* Stone/Teak Window Sill Lip */}
-                <mesh position={[0, op.sillHeight + 0.012, 0]} castShadow>
-                  <boxGeometry args={[op.width + 0.04, 0.028, wall.thickness + 0.045]} />
-                  <meshStandardMaterial color="#d8d1c5" roughness={0.7} />
+                </ScaledWallBox>
+                {/* Stone/Teak Window Sill Lip (projects slightly to cast crisp shadow) */}
+                <mesh position={[0, op.sillHeight + 0.012, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[op.width + 0.05, 0.032, wall.thickness + 0.06]} />
+                  <meshStandardMaterial color="#d8d1c5" roughness={0.72} />
                 </mesh>
               </group>
             )}
@@ -203,14 +267,18 @@ const WallSegment3D: React.FC<{
             {/* Header wall above opening */}
             {headerH > 0.01 && (
               <group>
-                <mesh
+                <ScaledWallBox
+                  width={op.width}
+                  height={headerH}
+                  depth={wall.thickness}
+                  uScale={uvScale.u}
+                  vScale={uvScale.v}
                   position={[0, op.sillHeight + op.height + headerH / 2, 0]}
                   castShadow
                   receiveShadow
                 >
-                  <boxGeometry args={[op.width, headerH, wall.thickness]} />
                   <meshStandardMaterial {...wallMatProps} />
-                </mesh>
+                </ScaledWallBox>
                 {isCutaway && (
                   <mesh position={[0, wall.height + 0.008, 0]}>
                     <boxGeometry args={[op.width, 0.016, wall.thickness + 0.004]} />
@@ -220,24 +288,24 @@ const WallSegment3D: React.FC<{
               </group>
             )}
 
-            {/* Window Trim, Multi-Bay Mullions, Physical Glass & Curtains */}
+            {/* Window Trim, Multi-Bay Mullions, Physical Glass & Curtains (recessed inside reveal for crisp shadows) */}
             {op.type === 'window' && (
               <group position={[0, op.sillHeight + op.height / 2, 0]}>
-                {/* Outer Teak Frame */}
-                <mesh position={[0, op.height / 2 - 0.032, 0]} castShadow>
-                  <boxGeometry args={[op.width, 0.064, wall.thickness + 0.025]} />
+                {/* Recessed Outer Teak Frame */}
+                <mesh position={[0, op.height / 2 - 0.032, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[op.width, 0.064, wall.thickness - 0.04]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
-                <mesh position={[0, -op.height / 2 + 0.032, 0]} castShadow>
-                  <boxGeometry args={[op.width, 0.064, wall.thickness + 0.025]} />
+                <mesh position={[0, -op.height / 2 + 0.032, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[op.width, 0.064, wall.thickness - 0.04]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
-                <mesh position={[-op.width / 2 + 0.032, 0, 0]} castShadow>
-                  <boxGeometry args={[0.064, op.height, wall.thickness + 0.025]} />
+                <mesh position={[-op.width / 2 + 0.032, 0, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[0.064, op.height, wall.thickness - 0.04]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
-                <mesh position={[op.width / 2 - 0.032, 0, 0]} castShadow>
-                  <boxGeometry args={[0.064, op.height, wall.thickness + 0.025]} />
+                <mesh position={[op.width / 2 - 0.032, 0, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[0.064, op.height, wall.thickness - 0.04]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
 
@@ -249,7 +317,7 @@ const WallSegment3D: React.FC<{
                     mullions.push(-op.width / 2 + (b / bayCount) * op.width);
                   }
                   return mullions.map((mx, mIdx) => (
-                    <mesh key={mIdx} position={[mx, 0, 0]} castShadow>
+                    <mesh key={mIdx} position={[mx, 0, 0]} castShadow receiveShadow>
                       <boxGeometry args={[0.045, op.height - 0.08, 0.075]} />
                       <meshStandardMaterial {...teakProps} />
                     </mesh>
@@ -259,29 +327,31 @@ const WallSegment3D: React.FC<{
                 {/* Optional Horizontal Transom / Grille Bars */}
                 {op.hasHorizontalBars &&
                   [-op.height * 0.2, op.height * 0.18].map((hy, hIdx) => (
-                    <mesh key={`hbar-${hIdx}`} position={[0, hy, 0]} castShadow>
+                    <mesh key={`hbar-${hIdx}`} position={[0, hy, 0]} castShadow receiveShadow>
                       <boxGeometry args={[op.width - 0.06, 0.036, 0.068]} />
                       <meshStandardMaterial {...teakProps} />
                     </mesh>
                   ))}
 
-                {/* Physical Reflective Architectural Glass */}
-                <mesh>
+                {/* Physical Reflective Architectural Glass (receives reveal & sunshade shadows + sky/cloud IBL) */}
+                <mesh receiveShadow>
                   <boxGeometry args={[op.width - 0.08, op.height - 0.08, 0.018]} />
                   <meshPhysicalMaterial
                     color="#d8ecf5"
                     transparent
-                    opacity={0.34}
-                    roughness={0.04}
-                    metalness={0.08}
-                    reflectivity={0.95}
+                    opacity={0.38}
+                    roughness={0.03}
+                    metalness={0.06}
+                    ior={1.52}
+                    reflectivity={0.96}
+                    envMapIntensity={1.75}
                     clearcoat={1}
-                    clearcoatRoughness={0.04}
+                    clearcoatRoughness={0.03}
                   />
                 </mesh>
 
                 {/* Soft Pleated Sheer Curtains behind large front/side windows */}
-                {isExteriorWall && op.width >= 1.5 && (
+                {isExteriorWall && op.width >= 1.2 && (
                   <SheerCurtains
                     width={op.width}
                     height={op.height}
@@ -315,16 +385,19 @@ const WallSegment3D: React.FC<{
                     <meshStandardMaterial {...teakProps} />
                   </mesh>
                 ))}
-                <mesh>
+                <mesh receiveShadow>
                   <boxGeometry args={[op.width - 0.08, op.height - 0.08, 0.02]} />
                   <meshPhysicalMaterial
                     color="#d8ecf5"
                     transparent
-                    opacity={0.32}
-                    roughness={0.04}
-                    metalness={0.08}
-                    reflectivity={0.95}
+                    opacity={0.36}
+                    roughness={0.03}
+                    metalness={0.06}
+                    ior={1.52}
+                    reflectivity={0.96}
+                    envMapIntensity={1.75}
                     clearcoat={1}
+                    clearcoatRoughness={0.03}
                   />
                 </mesh>
                 <SheerCurtains
@@ -500,34 +573,36 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
       case 'wood':
         return {
           map: woodPBR.map,
-          bumpMap: woodPBR.bumpMap,
-          bumpScale: 0.012,
+          normalMap: woodPBR.normalMap,
+          normalScale: new THREE.Vector2(0.7, 0.7),
           roughnessMap: woodPBR.roughnessMap,
-          roughness: 0.65,
+          roughness: 0.62,
         };
       case 'terrazzo':
         return {
           map: terrazzoPBR.map,
+          normalMap: terrazzoPBR.normalMap,
+          normalScale: new THREE.Vector2(0.4, 0.4),
           roughnessMap: terrazzoPBR.roughnessMap,
-          roughness: 0.42,
+          roughness: 0.38,
         };
       case 'terracotta':
         return {
           map: terracottaPBR.map,
-          bumpMap: terracottaPBR.bumpMap,
-          bumpScale: 0.014,
+          normalMap: terracottaPBR.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
           roughnessMap: terracottaPBR.roughnessMap,
-          roughness: 0.56,
+          roughness: 0.52,
         };
       case 'tile':
-        return { color: '#e5e2db', roughness: 0.36 };
+        return { color: '#e5e2db', roughness: 0.34 };
       case 'deck':
         return {
           map: teakPBR.map,
-          bumpMap: teakPBR.bumpMap,
-          bumpScale: 0.016,
+          normalMap: teakPBR.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
           roughnessMap: teakPBR.roughnessMap,
-          roughness: 0.72,
+          roughness: 0.68,
         };
       case 'paver':
       default:
@@ -677,27 +752,27 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
       {/* ================= UPPER FLOOR ================= */}
       {showUpper && (
         <group>
-          {/* Upper Floor Structural Slab */}
-          <mesh position={[2.9, HOUSE_META.upperElevation - 0.11, 6.5]} castShadow receiveShadow>
-            <boxGeometry args={[4.6, 0.22, 3.6]} />
+          {/* Upper Floor Structural Slab (matches deep rectangular 15.5m footprint) */}
+          <mesh position={[2.9, HOUSE_META.upperElevation - 0.11, 5.4]} castShadow receiveShadow>
+            <boxGeometry args={[4.6, 0.22, 5.6]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
-          <mesh position={[3.8, HOUSE_META.upperElevation - 0.11, 3.1]} castShadow receiveShadow>
-            <boxGeometry args={[2.8, 0.22, 3.2]} />
+          <mesh position={[3.8, HOUSE_META.upperElevation - 0.11, -1.1]} castShadow receiveShadow>
+            <boxGeometry args={[2.8, 0.22, 7.4]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
           {/* Back Balcony & Cantilevered Left Bay Slab */}
-          <mesh position={[2.9, HOUSE_META.upperElevation - 0.11, 0.75]} castShadow receiveShadow>
-            <boxGeometry args={[4.6, 0.22, 1.5]} />
+          <mesh position={[2.9, HOUSE_META.upperElevation - 0.11, -5.65]} castShadow receiveShadow>
+            <boxGeometry args={[4.6, 0.22, 1.7]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
-          <mesh position={[1.45, HOUSE_META.upperElevation - 0.11, 3.05]} castShadow receiveShadow>
-            <boxGeometry args={[2.0, 0.22, 3.1]} />
+          <mesh position={[1.45, HOUSE_META.upperElevation - 0.11, -0.2]} castShadow receiveShadow>
+            <boxGeometry args={[2.0, 0.22, 5.6]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
           {/* Upper Right Wing Slab */}
-          <mesh position={[8.1, HOUSE_META.upperElevation - 0.11, 4.75]} castShadow receiveShadow>
-            <boxGeometry args={[5.8, 0.22, 6.9]} />
+          <mesh position={[8.1, HOUSE_META.upperElevation - 0.11, 0.8]} castShadow receiveShadow>
+            <boxGeometry args={[5.8, 0.22, 11.6]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
 
@@ -731,8 +806,8 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
 
           {/* Upper-Left Ceiling Slab (closes Master Suite & Gallery cleanly in Interior/Exterior views, leaving Back Balcony open) */}
           {showRoofAndShell && (
-            <mesh position={[2.9, HOUSE_META.upperElevation + HOUSE_META.upperHeight + 0.02, 4.85]} receiveShadow>
-              <boxGeometry args={[4.6, 0.08, 6.7]} />
+            <mesh position={[2.9, HOUSE_META.upperElevation + HOUSE_META.upperHeight + 0.02, 1.7]} receiveShadow>
+              <boxGeometry args={[4.6, 0.08, 13.0]} />
               <meshStandardMaterial color="#f3efe8" roughness={0.88} />
             </mesh>
           )}
