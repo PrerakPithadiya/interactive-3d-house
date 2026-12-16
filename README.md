@@ -18,10 +18,10 @@ An interactive architectural visualization web application built with **React 19
 - `src/components/three/ExteriorArchitecture.tsx` — Unified exterior shell, roofs, carport canopy, driveway, and boundary walls
 - `src/components/three/BuildingStructure.tsx` — Walls, multi-bay teak frames, sheer curtains, floors, and staircase
 - `src/components/three/Furniture3D.tsx` — Multi-part interior furniture and fixtures
-- `src/components/three/Foliage3D.tsx` — Procedural pinnate palms, instanced bougainvillea, and tropical planters
-- `src/components/three/Vehicles3D.tsx` — Multi-part off-road 4x4 SUV and adventure motorcycle
-- `src/components/three/SceneEnvironment.tsx` — Physical sky, HDRI Lightformer environment, contact shadows, and GTAO/bloom post-processing
-- `src/components/three/materials.ts` — Multi-channel procedural PBR texture generator (diffuse, bump, roughness)
+- `src/components/three/Foliage3D.tsx` — Procedural pinnate coconut palms with coconut clusters, banana/bird-of-paradise plants, normal-mapped broad-leaf planters, instanced bougainvillea, 2,400+ instanced 3D grass blades, and river pebble beds
+- `src/components/three/Vehicles3D.tsx` — Multi-part off-road 4x4 SUV and adventure motorcycle with clearcoat paint and optical glass
+- `src/components/three/SceneEnvironment.tsx` — Custom GLSL volumetric cumulus cloud & atmospheric sky dome, multi-ring HDRI Lightformers, GTAO ambient occlusion, bloom, SMAA anti-aliasing, and photographic finish post-processing
+- `src/components/three/materials.ts` — Multi-channel procedural PBR texture & Sobel tangent-space normal map generator (diffuse, normal, bump, roughness) for architecture and foliage
 - `src/components/three/CameraRig.tsx` — Orbit, preset transitions, and collision-aware first-person walk controls
 
 ## Getting Started
