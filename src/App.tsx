@@ -122,6 +122,7 @@ export function App() {
           onZoomChange={setZoom}
           onJumpToRoom={(presetId) => {
             setActivePresetId(presetId);
+            setZoom(100);
             setMode('interior');
           }}
         />
@@ -135,6 +136,7 @@ export function App() {
           timeOfDay={timeOfDay}
           activePresetId={activePresetId}
           zoom={zoom}
+          onZoomChange={setZoom}
           walkInputRef={walkInputRef}
         />
       )}
@@ -241,6 +243,9 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setMode(m.id);
+                  if (m.id === 'interior') {
+                    setZoom(100);
+                  }
                   setGoToOpen(false);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition-all cursor-pointer ${
@@ -265,7 +270,10 @@ export function App() {
               <button
                 key={p.id}
                 type="button"
-                onClick={() => setActivePresetId(p.id)}
+                onClick={() => {
+                  setActivePresetId(p.id);
+                  setZoom(100);
+                }}
                 className={`pointer-events-auto px-3 py-1 rounded-full text-[12px] font-medium backdrop-blur-md border transition-all cursor-pointer ${
                   active
                     ? 'bg-neutral-900 text-white border-neutral-900 shadow-sm'

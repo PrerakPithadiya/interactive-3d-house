@@ -18,6 +18,7 @@ interface HouseScene3DProps {
   timeOfDay: number; // 6..22 hours
   activePresetId: string;
   zoom: number;
+  onZoomChange?: (zoom: number) => void;
   walkInputRef: React.MutableRefObject<WalkInput>;
 }
 
@@ -30,6 +31,7 @@ export const HouseScene3D: React.FC<HouseScene3DProps> = ({
   timeOfDay,
   activePresetId,
   zoom,
+  onZoomChange,
   walkInputRef,
 }) => {
   const isEvening = timeOfDay >= 17.5 || timeOfDay <= 6.5;
@@ -156,6 +158,7 @@ export const HouseScene3D: React.FC<HouseScene3DProps> = ({
         exteriorAngle={exteriorAngle}
         activePresetId={activePresetId}
         zoom={zoom}
+        onZoomChange={onZoomChange}
         walkInputRef={walkInputRef}
       />
     </Canvas>

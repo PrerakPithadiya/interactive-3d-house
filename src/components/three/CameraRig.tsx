@@ -8,6 +8,16 @@ import {
   WALLS,
   type ViewMode,
 } from '../../data/houseModel';
+import {
+  INTERIOR_DEFAULT_FOV,
+  INTERIOR_MAX_POLAR_ANGLE,
+  INTERIOR_MIN_POLAR_ANGLE,
+  INTERIOR_PIVOT_DISTANCE,
+  clampInteriorZoom,
+  clampWorldPointToInteriorZone,
+  getInteriorPresetCameraPose,
+  interiorZoomToFov,
+} from './interiorCamera';
 
 export interface WalkInput {
   moveX: number; // -1..1 (strafe)
@@ -23,10 +33,13 @@ interface CameraRigProps {
   exteriorAngle: ExteriorAngle;
   activePresetId: string;
   zoom: number;
+  onZoomChange?: (zoom: number) => void;
   walkInputRef: React.MutableRefObject<WalkInput>;
 }
 
 const [OX, OY, OZ] = HOUSE_META.centerOffset;
+const INTERIOR_ROTATE_SPEED = 0.7;
+const INTERIOR_WHEEL_STEP_SCALE = 0.12;
 
 function toWorld(pt: [number, number, number]): THREE.Vector3 {
   return new THREE.Vector3(pt[0] + OX, pt[1] + OY, pt[2] + OZ);
@@ -66,12 +79,20 @@ function collidesWithWalls(px: number, pz: number, floorY: number): boolean {
   return false;
 }
 
+function setPerspectiveFov(camera: THREE.Camera, nextFov: number) {
+  if (camera instanceof THREE.PerspectiveCamera) {
+    camera.fov = nextFov;
+    camera.updateProjectionMatrix();
+  }
+}
+
 export const CameraRig: React.FC<CameraRigProps> = ({
   mode,
   view3dLayer,
   exteriorAngle,
   activePresetId,
   zoom,
+  onZoomChange,
   walkInputRef,
 }) => {
   const three = useThree();
@@ -89,6 +110,15 @@ export const CameraRig: React.FC<CameraRigProps> = ({
 
   const targetPosRef = useRef<THREE.Vector3 | null>(null);
   const targetLookRef = useRef<THREE.Vector3 | null>(null);
+  const targetFovRef = useRef<number>(44);
+  const zoomRef = useRef<number>(zoom);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+    if (mode === 'interior') {
+      targetFovRef.current = interiorZoomToFov(zoom);
+    }
+  }, [zoom, mode]);
 
   useEffect(() => {
     const preset =
@@ -96,6 +126,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       ROOM_VIEW_PRESETS[0];
 
     if (mode === '3d') {
+      targetFovRef.current = 44;
       if (view3dLayer === 'full') {
         targetPosRef.current = new THREE.Vector3(8.5, 6.2, 22.0);
         targetLookRef.current = new THREE.Vector3(0.0, 3.2, 0.2);
@@ -107,6 +138,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         targetLookRef.current = new THREE.Vector3(0, 1.1, 0);
       }
     } else if (mode === 'exterior') {
+      targetFovRef.current = 40;
       if (exteriorAngle === 'left') {
         targetPosRef.current = new THREE.Vector3(-17.8, 2.85, 15.6);
         targetLookRef.current = new THREE.Vector3(-0.3, 3.35, -0.5);
@@ -121,9 +153,30 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         targetLookRef.current = new THREE.Vector3(-0.1, 3.55, 3.5);
       }
     } else if (mode === 'interior') {
-      targetPosRef.current = toWorld(preset.cameraPos);
-      targetLookRef.current = toWorld(preset.cameraTarget);
+      const pose = getInteriorPresetCameraPose(preset);
+      const camPos = new THREE.Vector3(...pose.cameraPos);
+      const lookPos = new THREE.Vector3(...pose.orbitTarget);
+      const arrivalPos = new THREE.Vector3(...pose.arrivalStartPos);
+      const lookDir = lookPos.clone().sub(camPos).normalize();
+      const arrivalTarget = arrivalPos
+        .clone()
+        .addScaledVector(lookDir, INTERIOR_PIVOT_DISTANCE);
+
+      // Start already inside the target room so transitions never fly through walls or slabs
+      three.camera.position.copy(arrivalPos);
+      if (orbitRef.current) {
+        orbitRef.current.target.copy(arrivalTarget);
+        orbitRef.current.update();
+      } else {
+        three.camera.lookAt(arrivalTarget);
+      }
+
+      targetPosRef.current = camPos;
+      targetLookRef.current = lookPos;
+      targetFovRef.current = interiorZoomToFov(zoomRef.current);
+      setPerspectiveFov(three.camera, INTERIOR_DEFAULT_FOV);
     } else if (mode === 'walk') {
+      targetFovRef.current = 44;
       const wp = toWorld(preset.walkPos);
       three.camera.position.copy(wp);
       walkState.current.yaw = preset.walkYaw;
@@ -132,6 +185,28 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       targetLookRef.current = null;
     }
   }, [mode, view3dLayer, exteriorAngle, activePresetId, three]);
+
+  // Optical FOV zoom via mouse wheel in Interior mode (never backs camera through walls)
+  useEffect(() => {
+    if (mode !== 'interior') return;
+    const dom = three.gl.domElement;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const deltaZoom = -e.deltaY * INTERIOR_WHEEL_STEP_SCALE;
+      const nextZoom = clampInteriorZoom(zoomRef.current + deltaZoom);
+      if (nextZoom !== zoomRef.current) {
+        zoomRef.current = nextZoom;
+        targetFovRef.current = interiorZoomToFov(nextZoom);
+        onZoomChange?.(nextZoom);
+      }
+    };
+
+    dom.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      dom.removeEventListener('wheel', onWheel);
+    };
+  }, [mode, three, onZoomChange]);
 
   // Apply zoom button changes in 3D / Exterior modes
   useEffect(() => {
@@ -194,8 +269,15 @@ export const CameraRig: React.FC<CameraRigProps> = ({
     };
   }, [mode, three]);
 
-  useFrame((_, delta) => {
-    const cam = three.camera;
+  useFrame((state, delta) => {
+    const cam = state.camera;
+
+    if (cam instanceof THREE.PerspectiveCamera) {
+      const fovDiff = targetFovRef.current - cam.fov;
+      if (Math.abs(fovDiff) > 0.01) {
+        setPerspectiveFov(cam, cam.fov + fovDiff * Math.min(1, delta * 12));
+      }
+    }
 
     if (mode === 'walk') {
       const dt = Math.min(delta, 0.05);
@@ -244,21 +326,62 @@ export const CameraRig: React.FC<CameraRigProps> = ({
     }
 
     if (targetPosRef.current && targetLookRef.current) {
-      cam.position.lerp(targetPosRef.current, 0.12);
+      cam.position.lerp(targetPosRef.current, 0.14);
       if (orbitRef.current) {
-        orbitRef.current.target.lerp(targetLookRef.current, 0.14);
+        orbitRef.current.target.lerp(targetLookRef.current, 0.16);
         orbitRef.current.update();
       } else {
         cam.lookAt(targetLookRef.current);
       }
-      if (cam.position.distanceTo(targetPosRef.current) < 0.08) {
+      const posArrived = cam.position.distanceTo(targetPosRef.current) < 0.015;
+      const targetArrived =
+        !orbitRef.current ||
+        orbitRef.current.target.distanceTo(targetLookRef.current) < 0.005;
+      if (posArrived && targetArrived) {
+        cam.position.copy(targetPosRef.current);
+        if (orbitRef.current) {
+          orbitRef.current.target.copy(targetLookRef.current);
+          orbitRef.current.update();
+        }
         targetPosRef.current = null;
         targetLookRef.current = null;
+      }
+    }
+
+    // Hard interior containment invariant: camera can never exit room, cross walls, or dip below floor
+    if (mode === 'interior') {
+      const [cx, cy, cz] = clampWorldPointToInteriorZone(
+        [cam.position.x, cam.position.y, cam.position.z],
+        activePresetId
+      );
+      if (
+        Math.abs(cx - cam.position.x) > 1e-4 ||
+        Math.abs(cy - cam.position.y) > 1e-4 ||
+        Math.abs(cz - cam.position.z) > 1e-4
+      ) {
+        const dir = new THREE.Vector3(0, 0, -1);
+        if (orbitRef.current) {
+          dir.copy(orbitRef.current.target).sub(cam.position);
+          if (dir.lengthSq() > 1e-8) {
+            dir.normalize();
+          } else {
+            dir.set(0, 0, -1);
+          }
+        }
+        cam.position.set(cx, cy, cz);
+        if (orbitRef.current) {
+          orbitRef.current.target
+            .copy(cam.position)
+            .addScaledVector(dir, INTERIOR_PIVOT_DISTANCE);
+          orbitRef.current.update();
+        }
       }
     }
   });
 
   if (mode === 'walk') return null;
+
+  const isInterior = mode === 'interior';
 
   return (
     <OrbitControls
@@ -266,9 +389,17 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       makeDefault
       enableDamping
       dampingFactor={0.08}
-      maxPolarAngle={mode === 'interior' ? Math.PI * 0.72 : Math.PI * 0.492}
-      minDistance={mode === 'interior' ? 0.4 : 4.5}
-      maxDistance={mode === 'interior' ? 6.0 : 42}
+      enablePan={!isInterior}
+      enableZoom={!isInterior}
+      rotateSpeed={isInterior ? INTERIOR_ROTATE_SPEED : 1}
+      minPolarAngle={isInterior ? INTERIOR_MIN_POLAR_ANGLE : 0}
+      maxPolarAngle={isInterior ? INTERIOR_MAX_POLAR_ANGLE : Math.PI * 0.492}
+      minDistance={isInterior ? INTERIOR_PIVOT_DISTANCE : 4.5}
+      maxDistance={isInterior ? INTERIOR_PIVOT_DISTANCE : 42}
+      onStart={() => {
+        targetPosRef.current = null;
+        targetLookRef.current = null;
+      }}
     />
   );
 };
