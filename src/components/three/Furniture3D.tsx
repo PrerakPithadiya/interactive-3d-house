@@ -481,8 +481,10 @@ const FurnitureItem: React.FC<{
           </group>
         );
 
-      case 'plant':
-        return <TropicalPlanter position={[0, 0, 0]} scale={0.72} leafCount={8} seed={Math.round(item.x * 13)} />;
+      case 'plant': {
+        const plantScale = item.id.startsWith('f-plant-bal') ? 0.36 : 0.54;
+        return <TropicalPlanter position={[0, 0, 0]} scale={plantScale} leafCount={8} seed={Math.round(item.x * 13)} />;
+      }
 
       case 'suv':
         // Rendered with full multi-part detail inside ExteriorArchitecture
