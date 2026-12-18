@@ -13,6 +13,7 @@ import {
   INTERIOR_MAX_POLAR_ANGLE,
   INTERIOR_MIN_POLAR_ANGLE,
   INTERIOR_PIVOT_DISTANCE,
+  INTERIOR_ROTATE_SPEED,
   clampInteriorZoom,
   clampWorldPointToInteriorZone,
   getInteriorPresetCameraPose,
@@ -38,7 +39,6 @@ interface CameraRigProps {
 }
 
 const [OX, OY, OZ] = HOUSE_META.centerOffset;
-const INTERIOR_ROTATE_SPEED = 0.7;
 const INTERIOR_WHEEL_STEP_SCALE = 0.12;
 
 function toWorld(pt: [number, number, number]): THREE.Vector3 {

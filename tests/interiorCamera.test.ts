@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { HOUSE_META, ROOM_VIEW_PRESETS } from '../src/data/houseModel.ts';
+import { FURNITURE, HOUSE_META, ROOM_VIEW_PRESETS, WALLS } from '../src/data/houseModel.ts';
 import {
   INTERIOR_DEFAULT_FOV,
   INTERIOR_MAX_FOV,
@@ -8,6 +8,7 @@ import {
   INTERIOR_MIN_FOV,
   INTERIOR_MIN_POLAR_ANGLE,
   INTERIOR_PIVOT_DISTANCE,
+  INTERIOR_ROTATE_SPEED,
   clampInteriorZoom,
   clampPlanPointToInteriorZone,
   clampWorldPointToInteriorZone,
@@ -212,6 +213,128 @@ describe('Interior camera presets and containment invariants', () => {
         isPlanPointInsideInteriorZone(...startPlan, zone),
         `${preset.id} arrivalStartPos must already be inside destination room bounds`
       );
+    }
+  });
+
+  it('uses negative interior rotateSpeed so view moves with cursor drag and centers rooms clear of walls', () => {
+    assert.ok(
+      INTERIOR_ROTATE_SPEED < 0,
+      `INTERIOR_ROTATE_SPEED (${INTERIOR_ROTATE_SPEED}) must be negative for inside-out 360° orbit so dragging right/up moves the view right/up`
+    );
+
+    const pointToSegmentDist = (
+      px: number,
+      pz: number,
+      x1: number,
+      z1: number,
+      x2: number,
+      z2: number
+    ) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const lenSq = dx * dx + dz * dz;
+      if (lenSq < 1e-8) return Math.hypot(px - x1, pz - z1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / lenSq));
+      return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
+    };
+
+    for (const preset of ROOM_VIEW_PRESETS) {
+      const [px, , pz] = preset.cameraPos;
+      const minRequiredWallClearance = preset.id === 'balcony' ? 0.45 : 1.2;
+
+      let minWallDist = Infinity;
+      for (const w of WALLS) {
+        if (w.floor !== preset.floor) continue;
+        const d = pointToSegmentDist(px, pz, w.x1, w.z1, w.x2, w.z2);
+        if (d < minWallDist) minWallDist = d;
+      }
+
+      assert.ok(
+        minWallDist >= minRequiredWallClearance,
+        `${preset.id} cameraPos [${px}, ${pz}] is too close to a wall (${minWallDist.toFixed(2)}m < ${minRequiredWallClearance}m)`
+      );
+
+      for (const item of FURNITURE) {
+        if (item.floor !== preset.floor || item.height <= 1.2 || item.type === 'suv') continue;
+        const dx = px - item.x;
+        const dz = pz - item.z;
+        const c = Math.cos(-item.rotationY);
+        const s = Math.sin(-item.rotationY);
+        const lx = Math.abs(dx * c - dz * s) - item.width / 2;
+        const lz = Math.abs(dx * s + dz * c) - item.depth / 2;
+        const boxDist = Math.hypot(Math.max(0, lx), Math.max(0, lz));
+        assert.ok(
+          boxDist >= 0.7,
+          `${preset.id} cameraPos is too close to tall object ${item.id} (${boxDist.toFixed(2)}m)`
+        );
+      }
+    }
+  });
+
+  it('keeps every furniture and plant item clear of walls so nothing gets cut off or clipped', () => {
+    const pointToSegmentDist = (
+      px: number,
+      pz: number,
+      x1: number,
+      z1: number,
+      x2: number,
+      z2: number
+    ) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const lenSq = dx * dx + dz * dz;
+      if (lenSq < 1e-8) return Math.hypot(px - x1, pz - z1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / lenSq));
+      return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
+    };
+
+    for (const item of FURNITURE) {
+      if (item.type === 'suv' || item.type === 'rug' || item.type === 'patio-table') continue;
+
+      if (item.type === 'plant') {
+        const plantScale = item.id.startsWith('f-plant-bal') ? 0.36 : 0.54;
+        const maxLeafRadius = 0.91 * plantScale;
+        for (const w of WALLS) {
+          if (w.floor !== item.floor) continue;
+          const d = pointToSegmentDist(item.x, item.z, w.x1, w.z1, w.x2, w.z2) - w.thickness / 2;
+          assert.ok(
+            d >= maxLeafRadius,
+            `Plant ${item.id} (${d.toFixed(2)}m from ${w.id}) clips into wall (leaf reach ${maxLeafRadius.toFixed(2)}m)`
+          );
+        }
+        continue;
+      }
+
+      const c = Math.cos(item.rotationY);
+      const s = Math.sin(item.rotationY);
+      const hw = item.width / 2;
+      const hd = item.depth / 2;
+      const corners: Array<[number, number]> = [
+        [item.x + (-hw * c + hd * s), item.z + (-hw * s - hd * c)],
+        [item.x + (hw * c + hd * s), item.z + (hw * s - hd * c)],
+        [item.x + (hw * c - hd * s), item.z + (hw * s + hd * c)],
+        [item.x + (-hw * c - hd * s), item.z + (-hw * s + hd * c)],
+      ];
+
+      for (const [cx, cz] of corners) {
+        for (const w of WALLS) {
+          if (w.floor !== item.floor) continue;
+          const dx = w.x2 - w.x1;
+          const dz = w.z2 - w.z1;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.001) continue;
+          const ux = dx / len;
+          const uz = dz / len;
+          const u = (cx - w.x1) * ux + (cz - w.z1) * uz;
+          const v = Math.abs(-(cx - w.x1) * uz + (cz - w.z1) * ux);
+          if (u >= 0.02 && u <= len - 0.02) {
+            assert.ok(
+              v >= w.thickness / 2 - 0.01,
+              `Furniture ${item.id} corner (${cx.toFixed(2)}, ${cz.toFixed(2)}) penetrates wall ${w.id} (perp=${v.toFixed(3)}m < ${(w.thickness / 2).toFixed(3)}m)`
+            );
+          }
+        }
+      }
     }
   });
 });
