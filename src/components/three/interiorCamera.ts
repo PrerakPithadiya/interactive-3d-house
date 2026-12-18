@@ -32,11 +32,13 @@ export interface InteriorRoomZone {
 
 /** Short eye-level pivot inside the room so orbiting rotates 360° without swinging through walls */
 export const INTERIOR_PIVOT_DISTANCE = 0.08;
+/** Negative rotateSpeed makes inside-out 360° orbit move the view in the same direction as cursor drag */
+export const INTERIOR_ROTATE_SPEED = -0.65;
 export const INTERIOR_MIN_POLAR_ANGLE = Math.PI * 0.24;
 export const INTERIOR_MAX_POLAR_ANGLE = Math.PI * 0.74;
-export const INTERIOR_DEFAULT_FOV = 48;
+export const INTERIOR_DEFAULT_FOV = 62;
 export const INTERIOR_MIN_FOV = 20;
-export const INTERIOR_MAX_FOV = 68;
+export const INTERIOR_MAX_FOV = 86;
 export const INTERIOR_ZOOM_MIN = 50;
 export const INTERIOR_ZOOM_MAX = 220;
 
@@ -134,7 +136,7 @@ const INTERIOR_ROOM_ZONES: Record<string, InteriorRoomZone> = {
         minY: UPPER_MIN_Y,
         maxY: UPPER_MAX_Y,
         minZ: 8.34,
-        maxZ: 8.82,
+        maxZ: 8.88,
       },
     ],
   },

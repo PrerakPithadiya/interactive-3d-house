@@ -18,6 +18,7 @@ import {
   getWoodFloorTextures,
   type PBRTextureSet,
 } from './materials';
+import { patchBrickMaterial, patchStuccoMaterial } from './shaders';
 
 interface BuildingStructureProps {
   visibleFloors: FloorId[];
@@ -69,8 +70,18 @@ const ScaledWallBox: React.FC<{
   position?: [number, number, number];
   castShadow?: boolean;
   receiveShadow?: boolean;
-  children: React.ReactNode;
-}> = ({ width, height, depth, uScale, vScale, position = [0, 0, 0], castShadow, receiveShadow, children }) => {
+  material: THREE.Material;
+}> = ({
+  width,
+  height,
+  depth,
+  uScale,
+  vScale,
+  position = [0, 0, 0],
+  castShadow,
+  receiveShadow,
+  material,
+}) => {
   const geo = useMemo(() => {
     const g = new THREE.BoxGeometry(width, height, depth);
     const uv = g.attributes.uv;
@@ -94,17 +105,20 @@ const ScaledWallBox: React.FC<{
   }, [width, height, depth, uScale, vScale]);
 
   return (
-    <mesh geometry={geo} position={position} castShadow={castShadow} receiveShadow={receiveShadow}>
-      {children}
-    </mesh>
+    <mesh
+      geometry={geo}
+      material={material}
+      position={position}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
   );
 };
 
 const WallSegment3D: React.FC<{
   wall: WallDef;
   baseY: number;
-  brickPBR: PBRTextureSet;
-  stuccoPBR: PBRTextureSet;
+  wallMaterials: Record<'brick' | 'stucco' | 'teak-clad' | 'interior', THREE.MeshStandardMaterial>;
   teakPBR: PBRTextureSet;
   isCutaway: boolean;
   isEvening: boolean;
@@ -113,8 +127,7 @@ const WallSegment3D: React.FC<{
 }> = ({
   wall,
   baseY,
-  brickPBR,
-  stuccoPBR,
+  wallMaterials,
   teakPBR,
   isCutaway,
   isEvening,
@@ -146,37 +159,7 @@ const WallSegment3D: React.FC<{
     solidSpans.push([cursor, endLimit]);
   }
 
-  const wallMatProps =
-    wall.material === 'brick'
-      ? {
-          map: brickPBR.map,
-          normalMap: brickPBR.normalMap,
-          normalScale: new THREE.Vector2(1.15, 1.15),
-          roughnessMap: brickPBR.roughnessMap,
-          roughness: 0.85,
-        }
-      : wall.material === 'teak-clad'
-        ? {
-            map: teakPBR.map,
-            normalMap: teakPBR.normalMap,
-            normalScale: new THREE.Vector2(1.0, 1.0),
-            roughnessMap: teakPBR.roughnessMap,
-            roughness: 0.56,
-          }
-        : wall.material === 'stucco'
-          ? {
-              map: stuccoPBR.map,
-              normalMap: stuccoPBR.normalMap,
-              normalScale: new THREE.Vector2(0.75, 0.75),
-              roughnessMap: stuccoPBR.roughnessMap,
-              roughness: 0.88,
-            }
-          : {
-              color: '#f2eee6',
-              normalMap: stuccoPBR.normalMap,
-              normalScale: new THREE.Vector2(0.35, 0.35),
-              roughness: 0.84,
-            };
+  const wallMat = wallMaterials[wall.material];
 
   const teakProps = {
     map: teakPBR.map,
@@ -211,11 +194,10 @@ const WallSegment3D: React.FC<{
               uScale={uvScale.u}
               vScale={uvScale.v}
               position={[0, wall.height / 2, 0]}
+              material={wallMat}
               castShadow
               receiveShadow
-            >
-              <meshStandardMaterial {...wallMatProps} />
-            </ScaledWallBox>
+            />
             {/* Architectural Skirting / Baseboard */}
             {!isExteriorWall && (
               <mesh position={[0, 0.055, 0]}>
@@ -251,11 +233,10 @@ const WallSegment3D: React.FC<{
                   uScale={uvScale.u}
                   vScale={uvScale.v}
                   position={[0, op.sillHeight / 2, 0]}
+                  material={wallMat}
                   castShadow
                   receiveShadow
-                >
-                  <meshStandardMaterial {...wallMatProps} />
-                </ScaledWallBox>
+                />
                 {/* Stone/Teak Window Sill Lip (projects slightly to cast crisp shadow) */}
                 <mesh position={[0, op.sillHeight + 0.012, 0]} castShadow receiveShadow>
                   <boxGeometry args={[op.width + 0.05, 0.032, wall.thickness + 0.06]} />
@@ -274,11 +255,10 @@ const WallSegment3D: React.FC<{
                   uScale={uvScale.u}
                   vScale={uvScale.v}
                   position={[0, op.sillHeight + op.height + headerH / 2, 0]}
+                  material={wallMat}
                   castShadow
                   receiveShadow
-                >
-                  <meshStandardMaterial {...wallMatProps} />
-                </ScaledWallBox>
+                />
                 {isCutaway && (
                   <mesh position={[0, wall.height + 0.008, 0]}>
                     <boxGeometry args={[op.width, 0.016, wall.thickness + 0.004]} />
@@ -288,65 +268,100 @@ const WallSegment3D: React.FC<{
               </group>
             )}
 
-            {/* Window Trim, Multi-Bay Mullions, Physical Glass & Curtains (recessed inside reveal for crisp shadows) */}
+            {/* Window Trim, Double-Stepped Casement Sashes, Physical Glass & Curtains */}
             {op.type === 'window' && (
               <group position={[0, op.sillHeight + op.height / 2, 0]}>
-                {/* Recessed Outer Teak Frame */}
+                {/* Recessed Outer Teak Casing Frame */}
                 <mesh position={[0, op.height / 2 - 0.032, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[op.width, 0.064, wall.thickness - 0.04]} />
+                  <boxGeometry args={[op.width, 0.064, wall.thickness - 0.03]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
                 <mesh position={[0, -op.height / 2 + 0.032, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[op.width, 0.064, wall.thickness - 0.04]} />
+                  <boxGeometry args={[op.width, 0.064, wall.thickness - 0.03]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
                 <mesh position={[-op.width / 2 + 0.032, 0, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[0.064, op.height, wall.thickness - 0.04]} />
+                  <boxGeometry args={[0.064, op.height, wall.thickness - 0.03]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
                 <mesh position={[op.width / 2 - 0.032, 0, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[0.064, op.height, wall.thickness - 0.04]} />
+                  <boxGeometry args={[0.064, op.height, wall.thickness - 0.03]} />
                   <meshStandardMaterial {...teakProps} />
                 </mesh>
 
-                {/* Mullions (explicit bay count or auto by width) */}
+                {/* Mullions & Inner Stepped Casement Sash Frames per Bay */}
                 {(() => {
                   const bayCount = op.bays ?? (op.width >= 2.2 ? 3 : op.width >= 1.1 ? 2 : 1);
                   const mullions: number[] = [];
                   for (let b = 1; b < bayCount; b++) {
                     mullions.push(-op.width / 2 + (b / bayCount) * op.width);
                   }
-                  return mullions.map((mx, mIdx) => (
-                    <mesh key={mIdx} position={[mx, 0, 0]} castShadow receiveShadow>
-                      <boxGeometry args={[0.045, op.height - 0.08, 0.075]} />
-                      <meshStandardMaterial {...teakProps} />
-                    </mesh>
-                  ));
+                  const bayW = (op.width - 0.08) / bayCount;
+                  const bayH = op.height - 0.08;
+                  return (
+                    <>
+                      {mullions.map((mx, mIdx) => (
+                        <mesh key={mIdx} position={[mx, 0, 0]} castShadow receiveShadow>
+                          <boxGeometry args={[0.048, bayH, 0.085]} />
+                          <meshStandardMaterial {...teakProps} />
+                        </mesh>
+                      ))}
+                      {/* Inner Casement Sash Stiles & Latch Handles */}
+                      {Array.from({ length: bayCount }).map((_, bIdx) => {
+                        const bx = -op.width / 2 + 0.04 + (bIdx + 0.5) * bayW;
+                        return (
+                          <group key={`sash-${bIdx}`} position={[bx, 0, -0.014]}>
+                            <mesh position={[0, bayH / 2 - 0.018, 0]} castShadow>
+                              <boxGeometry args={[bayW - 0.01, 0.032, 0.042]} />
+                              <meshStandardMaterial {...teakProps} />
+                            </mesh>
+                            <mesh position={[0, -bayH / 2 + 0.018, 0]} castShadow>
+                              <boxGeometry args={[bayW - 0.01, 0.032, 0.042]} />
+                              <meshStandardMaterial {...teakProps} />
+                            </mesh>
+                            <mesh position={[-bayW / 2 + 0.02, 0, 0]} castShadow>
+                              <boxGeometry args={[0.03, bayH, 0.042]} />
+                              <meshStandardMaterial {...teakProps} />
+                            </mesh>
+                            <mesh position={[bayW / 2 - 0.02, 0, 0]} castShadow>
+                              <boxGeometry args={[0.03, bayH, 0.042]} />
+                              <meshStandardMaterial {...teakProps} />
+                            </mesh>
+                            {/* Small dark anodized window casement handle */}
+                            <mesh position={[bayW * 0.36, -0.06, 0.024]}>
+                              <boxGeometry args={[0.016, 0.055, 0.016]} />
+                              <meshStandardMaterial color="#1f2126" metalness={0.75} roughness={0.28} />
+                            </mesh>
+                          </group>
+                        );
+                      })}
+                    </>
+                  );
                 })()}
 
                 {/* Optional Horizontal Transom / Grille Bars */}
                 {op.hasHorizontalBars &&
                   [-op.height * 0.2, op.height * 0.18].map((hy, hIdx) => (
                     <mesh key={`hbar-${hIdx}`} position={[0, hy, 0]} castShadow receiveShadow>
-                      <boxGeometry args={[op.width - 0.06, 0.036, 0.068]} />
+                      <boxGeometry args={[op.width - 0.06, 0.036, 0.072]} />
                       <meshStandardMaterial {...teakProps} />
                     </mesh>
                   ))}
 
                 {/* Physical Reflective Architectural Glass (receives reveal & sunshade shadows + sky/cloud IBL) */}
-                <mesh receiveShadow>
+                <mesh position={[0, 0, -0.012]} receiveShadow>
                   <boxGeometry args={[op.width - 0.08, op.height - 0.08, 0.018]} />
                   <meshPhysicalMaterial
-                    color="#d8ecf5"
+                    color="#b7d2df"
                     transparent
-                    opacity={0.38}
-                    roughness={0.03}
+                    opacity={0.44}
+                    roughness={0.025}
                     metalness={0.06}
                     ior={1.52}
-                    reflectivity={0.96}
-                    envMapIntensity={1.75}
+                    reflectivity={0.97}
+                    envMapIntensity={1.85}
                     clearcoat={1}
-                    clearcoatRoughness={0.03}
+                    clearcoatRoughness={0.02}
                   />
                 </mesh>
 
@@ -565,6 +580,43 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
   const terrazzoPBR = useMemo(() => getTerrazzoTextures(), []);
   const terracottaPBR = useMemo(() => getTerracottaTileTextures(), []);
 
+  const wallMaterials = useMemo(() => {
+    const brick = new THREE.MeshStandardMaterial({
+      map: brickPBR.map,
+      normalMap: brickPBR.normalMap,
+      normalScale: new THREE.Vector2(1.2, 1.2),
+      roughnessMap: brickPBR.roughnessMap,
+      roughness: 0.85,
+    });
+    patchBrickMaterial(brick);
+
+    const stucco = new THREE.MeshStandardMaterial({
+      map: stuccoPBR.map,
+      normalMap: stuccoPBR.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: stuccoPBR.roughnessMap,
+      roughness: 0.88,
+    });
+    patchStuccoMaterial(stucco);
+
+    const teakClad = new THREE.MeshStandardMaterial({
+      map: teakPBR.map,
+      normalMap: teakPBR.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: teakPBR.roughnessMap,
+      roughness: 0.56,
+    });
+
+    const interior = new THREE.MeshStandardMaterial({
+      color: '#f2eee6',
+      normalMap: stuccoPBR.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.84,
+    });
+
+    return { brick, stucco, 'teak-clad': teakClad, interior };
+  }, [brickPBR, stuccoPBR, teakPBR]);
+
   const showGround = visibleFloors.includes('ground');
   const showUpper = visibleFloors.includes('upper');
 
@@ -615,6 +667,25 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
       {/* ================= GROUND FLOOR ================= */}
       {showGround && (
         <group>
+          {/* Ground Floor Base Slabs covering stairwell/hallway gaps strictly inside exterior walls */}
+          <mesh position={[2.9, 0.025, 1.8]} receiveShadow>
+            <boxGeometry args={[4.6, 0.05, 13.2]} />
+            <meshStandardMaterial color="#e5dfd5" roughness={0.78} />
+          </mesh>
+          <mesh position={[6.5, 0.025, 0.9]} receiveShadow>
+            <boxGeometry args={[2.6, 0.05, 11.4]} />
+            <meshStandardMaterial color="#e5dfd5" roughness={0.78} />
+          </mesh>
+          <mesh position={[9.6, 0.025, 0.8]} receiveShadow>
+            <boxGeometry args={[3.6, 0.05, 11.6]} />
+            <meshStandardMaterial color="#e5dfd5" roughness={0.78} />
+          </mesh>
+          {/* Ground-east setback ceiling cap (x=11.0..11.4 where upper right wing steps in) */}
+          <mesh position={[11.2, HOUSE_META.upperElevation - 0.11, 0.8]} castShadow receiveShadow>
+            <boxGeometry args={[0.42, 0.22, 11.6]} />
+            <meshStandardMaterial color="#eae4da" roughness={0.85} />
+          </mesh>
+
           {/* Ground Floor Rooms */}
           {ROOMS.filter((r) => r.floor === 'ground' && r.floorMaterial !== 'paver').map((r) => {
             const isPorch = r.id === 'g-deck';
@@ -644,8 +715,7 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
               key={w.id}
               wall={w}
               baseY={0}
-              brickPBR={brickPBR}
-              stuccoPBR={stuccoPBR}
+              wallMaterials={wallMaterials}
               teakPBR={teakPBR}
               isCutaway={isCutaway}
               isEvening={isEvening}
@@ -746,6 +816,12 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
             distance={7.0}
             color="#ffd59e"
           />
+          <pointLight
+            position={[5.4, 2.75, -1.8]}
+            intensity={isEvening ? 5.5 : 1.6}
+            distance={9.0}
+            color="#ffd8a6"
+          />
         </group>
       )}
 
@@ -766,8 +842,8 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
             <boxGeometry args={[4.6, 0.22, 1.7]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
-          <mesh position={[1.45, HOUSE_META.upperElevation - 0.11, -0.2]} castShadow receiveShadow>
-            <boxGeometry args={[2.0, 0.22, 5.6]} />
+          <mesh position={[1.425, HOUSE_META.upperElevation - 0.11, -0.2]} castShadow receiveShadow>
+            <boxGeometry args={[1.95, 0.22, 5.6]} />
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
           {/* Upper Right Wing Slab */}
@@ -776,17 +852,51 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
             <meshStandardMaterial color="#eae4da" roughness={0.85} />
           </mesh>
 
-          {/* Upper Floor Room Surfaces */}
-          {ROOMS.filter((r) => r.floor === 'upper').map((r) => (
-            <mesh
-              key={r.id}
-              position={[r.x + r.width / 2, HOUSE_META.upperElevation + 0.02, r.z + r.depth / 2]}
-              receiveShadow
-            >
-              <boxGeometry args={[r.width, 0.04, r.depth]} />
-              <meshStandardMaterial {...getFloorMaterialProps(r.floorMaterial)} />
-            </mesh>
-          ))}
+          {/* Upper Floor Room Surfaces (split u-bed3 cleanly around u-bath-shared so tile & wood never z-fight) */}
+          {ROOMS.filter((r) => r.floor === 'upper').map((r) => {
+            if (r.id === 'u-balcony') {
+              return (
+                <mesh
+                  key={r.id}
+                  position={[2.9, HOUSE_META.upperElevation + 0.02, 8.7]}
+                  receiveShadow
+                >
+                  <boxGeometry args={[4.16, 0.04, 1.0]} />
+                  <meshStandardMaterial {...getFloorMaterialProps(r.floorMaterial)} />
+                </mesh>
+              );
+            }
+            if (r.id === 'u-bed3') {
+              return (
+                <React.Fragment key={r.id}>
+                  <mesh
+                    position={[8.1, HOUSE_META.upperElevation + 0.02, -0.7]}
+                    receiveShadow
+                  >
+                    <boxGeometry args={[5.8, 0.04, 8.6]} />
+                    <meshStandardMaterial {...getFloorMaterialProps(r.floorMaterial)} />
+                  </mesh>
+                  <mesh
+                    position={[9.3, HOUSE_META.upperElevation + 0.02, 5.1]}
+                    receiveShadow
+                  >
+                    <boxGeometry args={[3.4, 0.04, 3.0]} />
+                    <meshStandardMaterial {...getFloorMaterialProps(r.floorMaterial)} />
+                  </mesh>
+                </React.Fragment>
+              );
+            }
+            return (
+              <mesh
+                key={r.id}
+                position={[r.x + r.width / 2, HOUSE_META.upperElevation + 0.02, r.z + r.depth / 2]}
+                receiveShadow
+              >
+                <boxGeometry args={[r.width, 0.04, r.depth]} />
+                <meshStandardMaterial {...getFloorMaterialProps(r.floorMaterial)} />
+              </mesh>
+            );
+          })}
 
           {/* Upper Walls (Trimming front-right & back-right corners seamlessly when curved brick shell is active) */}
           {WALLS.filter((w) => w.floor === 'upper').map((w) => (
@@ -794,8 +904,7 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
               key={w.id}
               wall={w}
               baseY={HOUSE_META.upperElevation}
-              brickPBR={brickPBR}
-              stuccoPBR={stuccoPBR}
+              wallMaterials={wallMaterials}
               teakPBR={teakPBR}
               isCutaway={isCutaway}
               isEvening={isEvening}
@@ -812,8 +921,8 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
             </mesh>
           )}
 
-          {/* Framed Minimalist Architectural Artwork in Master Suite */}
-          <group position={[3.2, HOUSE_META.upperElevation + 1.65, 4.9]}>
+          {/* Framed Minimalist Architectural Artwork mounted flat on Master Suite east wall */}
+          <group position={[5.1, HOUSE_META.upperElevation + 1.65, 6.75]} rotation={[0, -Math.PI / 2, 0]}>
             <mesh castShadow>
               <boxGeometry args={[0.92, 0.72, 0.035]} />
               <meshStandardMaterial color="#3b281c" roughness={0.55} />
@@ -840,9 +949,33 @@ export const BuildingStructure: React.FC<BuildingStructureProps> = ({
             color="#ffd59e"
           />
           <pointLight
-            position={[8.2, HOUSE_META.upperElevation + 2.45, 4.0]}
-            intensity={isEvening ? 5.5 : 1.5}
+            position={[3.4, HOUSE_META.upperElevation + 2.45, -1.6]}
+            intensity={isEvening ? 5.5 : 1.8}
+            distance={8.0}
+            color="#ffd8a6"
+          />
+          <pointLight
+            position={[4.0, HOUSE_META.upperElevation + 2.45, 0.9]}
+            intensity={isEvening ? 4.5 : 1.6}
+            distance={5.5}
+            color="#ffd8a6"
+          />
+          <pointLight
+            position={[6.4, HOUSE_META.upperElevation + 2.45, 5.1]}
+            intensity={isEvening ? 5.5 : 2.0}
+            distance={6.0}
+            color="#ffe0b5"
+          />
+          <pointLight
+            position={[8.4, HOUSE_META.upperElevation + 2.45, 4.4]}
+            intensity={isEvening ? 5.5 : 1.6}
             distance={8.5}
+            color="#ffd59e"
+          />
+          <pointLight
+            position={[8.3, HOUSE_META.upperElevation + 2.45, -1.2]}
+            intensity={isEvening ? 6.0 : 1.8}
+            distance={9.0}
             color="#ffd59e"
           />
         </group>

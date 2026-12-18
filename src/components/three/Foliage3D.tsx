@@ -530,16 +530,66 @@ export const TropicalPlanter: React.FC<{
 };
 
 /* ============================================================================
- * 5. INSTANCED 3D BORDER GRASS & RIVER PEBBLE MULCH BED
+ * 5. TROPICAL FERN ROSETTE & INSTANCED GARDEN UNDERGROWTH + RIVER PEBBLES
  * ========================================================================== */
+const TropicalFern: React.FC<{
+  position: [number, number, number];
+  scale?: number;
+  seed?: number;
+}> = ({ position, scale = 1, seed = 100 }) => {
+  const frondGeo = useMemo(() => getFrondGeometry(), []);
+  const fronds = useMemo(() => {
+    const count = 12;
+    return Array.from({ length: count }).map((_, i) => {
+      const yaw = (i / count) * Math.PI * 2 + rand(seed + i * 7) * 0.4;
+      const pitch = -0.75 + (i % 3) * 0.22 + rand(seed + i * 13) * 0.15;
+      const s = 0.22 + (i % 2) * 0.06 + rand(seed + i * 19) * 0.05;
+      const color = i % 2 === 0 ? '#4d8236' : '#3a6a29';
+      return { yaw, pitch, s, color };
+    });
+  }, [seed]);
+
+  return (
+    <group position={position} scale={[scale, scale, scale]}>
+      {fronds.map((f, idx) => (
+        <mesh
+          key={idx}
+          geometry={frondGeo}
+          position={[0, 0.04, 0]}
+          rotation={[f.pitch, f.yaw, 0]}
+          scale={[f.s, f.s, f.s]}
+          castShadow
+          receiveShadow
+        >
+          <meshPhysicalMaterial
+            color={f.color}
+            roughness={0.48}
+            sheen={0.22}
+            sheenColor="#a4db6b"
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
 const InstancedGardenDetails: React.FC = () => {
   const bladeGeo = useMemo(() => createGrassBladeGeometry(), []);
+  const leafGeo = useMemo(() => getBroadLeafGeometry(), []);
+  const leafPBR = useMemo(() => getTropicalLeafTextures(), []);
   const pebbleGeo = useMemo(() => new THREE.DodecahedronGeometry(0.052, 1), []);
+  const dryLeafGeo = useMemo(() => createTropicalLeafGeometry(0.11, 0.045, 0.015, 0.01, 2), []);
+
   const grassRef = useRef<THREE.InstancedMesh>(null);
+  const shrubRef = useRef<THREE.InstancedMesh>(null);
   const pebbleRef = useRef<THREE.InstancedMesh>(null);
+  const streetLeafRef = useRef<THREE.InstancedMesh>(null);
 
   const grassCount = 2400;
+  const shrubCount = 1500;
   const pebbleCount = 380;
+  const streetLeafCount = 90;
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
@@ -552,23 +602,18 @@ const InstancedGardenDetails: React.FC = () => {
         let gz = 0;
         const zone = i % 5;
         if (zone === 0) {
-          // Left side garden bed edge (x: -0.05..0.55, z: -6..8.4)
-          gx = -0.05 + rand(i * 7 + 1) * 0.58;
+          gx = -0.35 + rand(i * 7 + 1) * 0.72;
           gz = -6.0 + rand(i * 11 + 2) * 14.4;
         } else if (zone === 1) {
-          // Left boundary border (x: -1.75..-1.25, z: -8..9)
           gx = -1.75 + rand(i * 7 + 3) * 0.52;
           gz = -8.0 + rand(i * 11 + 4) * 17.0;
         } else if (zone === 2) {
-          // Right side garden bed edge (x: 11.45..12.05, z: -5.5..7.5)
-          gx = 11.45 + rand(i * 7 + 5) * 0.6;
+          gx = 11.6 + rand(i * 7 + 5) * 0.65;
           gz = -5.5 + rand(i * 11 + 6) * 13.0;
         } else if (zone === 3) {
-          // Right boundary border (x: 13.25..13.8, z: -7.5..7.5)
           gx = 13.25 + rand(i * 7 + 7) * 0.55;
           gz = -7.5 + rand(i * 11 + 8) * 15.0;
         } else {
-          // Rear backyard lawn fringe around stepping stones (x: 0.4..5.4, z: -9.8..-6.6)
           gx = 0.4 + rand(i * 7 + 9) * 5.0;
           gz = -9.8 + rand(i * 11 + 10) * 3.2;
         }
@@ -591,17 +636,62 @@ const InstancedGardenDetails: React.FC = () => {
       if (grassRef.current.instanceColor) grassRef.current.instanceColor.needsUpdate = true;
     }
 
+    if (shrubRef.current) {
+      const shrubPalette = ['#9be06c', '#7ec758', '#b5ec8a', '#6ab547', '#d1f2a5'];
+      for (let i = 0; i < shrubCount; i++) {
+        let sx = 0;
+        let sy = 0.06;
+        let sz = 0;
+        const zone = i % 5;
+        if (zone === 0) {
+          // Left garden border well clear of west house wall (x = 0.49)
+          sx = -1.15 + rand(i * 5 + 1) * 0.45;
+          sz = -4.5 + rand(i * 7 + 2) * 12.6;
+        } else if (zone === 1) {
+          // Left boundary dense tropical undergrowth
+          sx = -1.7 + rand(i * 5 + 3) * 0.42;
+          sz = -8.2 + rand(i * 7 + 4) * 18.0;
+        } else if (zone === 2) {
+          // Right garden border well clear of east house wall (x = 11.51)
+          sx = 12.55 + rand(i * 5 + 5) * 0.55;
+          sz = -4.8 + rand(i * 7 + 6) * 12.2;
+        } else if (zone === 3) {
+          // Right boundary undergrowth kept strictly between east wall (11.51) and boundary wall (13.85)
+          sx = 12.45 + rand(i * 5 + 7) * 0.45;
+          sz = -8.2 + rand(i * 7 + 8) * 16.0;
+        } else {
+          // Front garden & rear porch edge shrubs (well clear of walls at z=8.51 and z=-5.11)
+          sx = 0.45 + rand(i * 5 + 9) * 3.8;
+          sz = i % 10 === 4 ? 9.2 + rand(i * 7 + 10) * 0.85 : -9.0 + rand(i * 7 + 10) * 2.5;
+        }
+        sy = 0.06 + rand(i * 11) * 0.42;
+        dummy.position.set(sx, sy, sz);
+        dummy.rotation.set(
+          -0.25 + (rand(i * 13) - 0.5) * 0.65,
+          rand(i * 17) * Math.PI * 2,
+          (rand(i * 19) - 0.5) * 0.4
+        );
+        const sc = 0.42 + rand(i * 23) * 0.48;
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        shrubRef.current.setMatrixAt(i, dummy.matrix);
+
+        color.set(shrubPalette[i % shrubPalette.length]);
+        shrubRef.current.setColorAt(i, color);
+      }
+      shrubRef.current.instanceMatrix.needsUpdate = true;
+      if (shrubRef.current.instanceColor) shrubRef.current.instanceColor.needsUpdate = true;
+    }
+
     if (pebbleRef.current) {
       const pebblePalette = ['#8f877d', '#a69e92', '#6f6961', '#b5ada0', '#7a7066', '#9e9183'];
       for (let i = 0; i < pebbleCount; i++) {
         let px = 0;
         let pz = 0;
         if (i < 290) {
-          // Front garden soil bed (x: 0.35..4.35, z: 8.55..10.25)
           px = 0.35 + rand(i * 31 + 1) * 4.0;
           pz = 8.55 + rand(i * 37 + 2) * 1.7;
         } else {
-          // Rear-left gravel border strip (backside_view.png bottom-right)
           px = -1.6 + rand(i * 31 + 3) * 1.8;
           pz = -8.5 + rand(i * 37 + 4) * 3.8;
         }
@@ -620,6 +710,24 @@ const InstancedGardenDetails: React.FC = () => {
       pebbleRef.current.instanceMatrix.needsUpdate = true;
       if (pebbleRef.current.instanceColor) pebbleRef.current.instanceColor.needsUpdate = true;
     }
+
+    if (streetLeafRef.current) {
+      const dryPalette = ['#8a6942', '#735634', '#9b7b4e', '#634a2d'];
+      for (let i = 0; i < streetLeafCount; i++) {
+        const lx = -1.5 + rand(i * 41 + 1) * 15.0;
+        const lz = 11.08 + rand(i * 43 + 2) * 1.85;
+        dummy.position.set(lx, 0.008, lz);
+        dummy.rotation.set(0.05, rand(i * 47) * Math.PI * 2, 0.04);
+        const sc = 0.7 + rand(i * 53) * 0.6;
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        streetLeafRef.current.setMatrixAt(i, dummy.matrix);
+        color.set(dryPalette[i % dryPalette.length]);
+        streetLeafRef.current.setColorAt(i, color);
+      }
+      streetLeafRef.current.instanceMatrix.needsUpdate = true;
+      if (streetLeafRef.current.instanceColor) streetLeafRef.current.instanceColor.needsUpdate = true;
+    }
   }, []);
 
   return (
@@ -627,8 +735,24 @@ const InstancedGardenDetails: React.FC = () => {
       <instancedMesh ref={grassRef} args={[bladeGeo, undefined, grassCount]} receiveShadow>
         <meshStandardMaterial roughness={0.62} side={THREE.DoubleSide} />
       </instancedMesh>
+      <instancedMesh ref={shrubRef} args={[leafGeo, undefined, shrubCount]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          map={leafPBR.map}
+          normalMap={leafPBR.normalMap}
+          normalScale={new THREE.Vector2(0.8, 0.8)}
+          roughnessMap={leafPBR.roughnessMap}
+          roughness={0.38}
+          clearcoat={0.28}
+          sheen={0.22}
+          sheenColor="#b9eb8a"
+          side={THREE.DoubleSide}
+        />
+      </instancedMesh>
       <instancedMesh ref={pebbleRef} args={[pebbleGeo, undefined, pebbleCount]} castShadow receiveShadow>
         <meshStandardMaterial roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh ref={streetLeafRef} args={[dryLeafGeo, undefined, streetLeafCount]} receiveShadow>
+        <meshStandardMaterial roughness={0.88} side={THREE.DoubleSide} />
       </instancedMesh>
     </group>
   );
@@ -642,45 +766,50 @@ export const TropicalGardenBed: React.FC = () => {
     <group>
       <InstancedGardenDetails />
 
-      {/* Front Garden Broad-Leaf & Banana Clusters (front_view.png) */}
-      <TropicalPlanter position={[1.25, 0.02, 9.35]} scale={1.08} leafCount={12} seed={1} showPot={false} />
-      <TropicalPlanter position={[2.25, 0.02, 9.45]} scale={1.02} leafCount={11} seed={2} showPot={false} />
-      <TropicalPlanter position={[3.15, 0.02, 9.32]} scale={1.1} leafCount={12} seed={3} showPot={false} />
-      <TropicalPlanter position={[0.92, 0.02, 9.55]} scale={0.85} leafCount={9} seed={4} showPot={false} />
-      <BananaPlant position={[11.65, 0.02, 6.75]} scale={1.18} seed={60} />
+      {/* Front Garden Broad-Leaf & Banana Clusters (kept clear of front wall z = 8.51) */}
+      <TropicalPlanter position={[1.25, 0.02, 9.56]} scale={0.88} leafCount={12} seed={1} showPot={false} />
+      <TropicalPlanter position={[2.25, 0.02, 9.6]} scale={0.86} leafCount={11} seed={2} showPot={false} />
+      <TropicalPlanter position={[3.15, 0.02, 9.56]} scale={0.88} leafCount={12} seed={3} showPot={false} />
+      <TropicalPlanter position={[0.92, 0.02, 9.62]} scale={0.82} leafCount={9} seed={4} showPot={false} />
+      <BananaPlant position={[12.72, 0.02, 7.25]} scale={0.65} seed={60} />
 
-      {/* Deep Left Side Garden Shrubs, Elephant-Ears & Banana Palms (leftside_view.png) */}
-      <TropicalPlanter position={[0.26, 0.02, 7.65]} scale={1.05} leafCount={11} seed={15} showPot={false} />
-      <TropicalPlanter position={[0.26, 0.02, 6.35]} scale={0.95} leafCount={10} seed={16} showPot={false} />
-      <TropicalPlanter position={[0.26, 0.02, 3.35]} scale={1.08} leafCount={11} seed={17} showPot={false} />
-      <TropicalPlanter position={[0.26, 0.02, 1.35]} scale={1.12} leafCount={11} seed={35} showPot={false} />
-      <TropicalPlanter position={[0.26, 0.02, -0.85]} scale={1.1} leafCount={10} seed={36} showPot={false} />
-      <TropicalPlanter position={[0.26, 0.02, -3.1]} scale={1.05} leafCount={10} seed={37} showPot={false} />
-      <BananaPlant position={[-1.4, 0.02, -3.4]} scale={1.28} seed={61} />
-      <TropicalPlanter position={[-1.45, 0.02, 6.2]} scale={1.15} leafCount={10} seed={38} showPot={false} />
-      <TropicalPlanter position={[-1.45, 0.02, 2.4]} scale={1.25} leafCount={11} seed={18} showPot={false} />
-      <TropicalPlanter position={[-1.45, 0.02, -1.6]} scale={1.35} leafCount={12} seed={19} showPot={false} />
-      <TropicalPlanter position={[-1.45, 0.02, -5.2]} scale={1.3} leafCount={12} seed={39} showPot={false} />
+      {/* Deep Left Side Garden Shrubs, Elephant-Ears & Banana Palms (kept clear of west wall x = 0.49) */}
+      <TropicalPlanter position={[-0.65, 0.02, 7.65]} scale={0.95} leafCount={11} seed={15} showPot={false} />
+      <TropicalPlanter position={[-0.65, 0.02, 6.35]} scale={0.9} leafCount={10} seed={16} showPot={false} />
+      <TropicalPlanter position={[-0.65, 0.02, 3.35]} scale={0.95} leafCount={11} seed={17} showPot={false} />
+      <TropicalPlanter position={[-0.65, 0.02, 1.35]} scale={0.95} leafCount={11} seed={35} showPot={false} />
+      <TropicalPlanter position={[-0.65, 0.02, -0.85]} scale={0.95} leafCount={10} seed={36} showPot={false} />
+      <TropicalPlanter position={[-0.65, 0.02, -3.1]} scale={0.92} leafCount={10} seed={37} showPot={false} />
+      <BananaPlant position={[-1.4, 0.02, -3.4]} scale={1.05} seed={61} />
+      <TropicalPlanter position={[-1.45, 0.02, 6.2]} scale={1.1} leafCount={10} seed={38} showPot={false} />
+      <TropicalPlanter position={[-1.45, 0.02, 2.4]} scale={1.15} leafCount={11} seed={18} showPot={false} />
+      <TropicalPlanter position={[-1.45, 0.02, -1.6]} scale={1.2} leafCount={12} seed={19} showPot={false} />
+      <TropicalPlanter position={[-1.45, 0.02, -5.2]} scale={1.2} leafCount={12} seed={39} showPot={false} />
 
-      {/* Deep Right Side Garden Plants, Banana Palms & Boundary Shrubs (rightside_view.png) */}
-      <TropicalPlanter position={[11.72, 0.02, 7.55]} scale={1.25} leafCount={12} seed={6} showPot={false} />
-      <TropicalPlanter position={[11.72, 0.02, 6.15]} scale={1.1} leafCount={10} seed={20} showPot={false} />
-      <TropicalPlanter position={[11.72, 0.02, 4.95]} scale={1.0} leafCount={10} seed={40} showPot={false} />
-      <TropicalPlanter position={[11.72, 0.02, 1.85]} scale={1.08} leafCount={11} seed={41} showPot={false} />
-      <TropicalPlanter position={[11.72, 0.02, -0.35]} scale={1.12} leafCount={11} seed={42} showPot={false} />
-      <TropicalPlanter position={[11.72, 0.02, -2.85]} scale={1.15} leafCount={11} seed={43} showPot={false} />
-      <BananaPlant position={[13.35, 0.02, -3.6]} scale={1.25} seed={62} />
-      <TropicalPlanter position={[12.55, 0.02, 7.8]} scale={1.15} leafCount={11} seed={21} showPot={false} />
-      <TropicalPlanter position={[13.45, 0.02, 5.2]} scale={1.28} leafCount={11} seed={7} showPot={false} />
-      <TropicalPlanter position={[13.45, 0.02, 1.4]} scale={1.3} leafCount={11} seed={8} showPot={false} />
-      <TropicalPlanter position={[13.45, 0.02, -2.4]} scale={1.35} leafCount={12} seed={44} showPot={false} />
-      <TropicalPlanter position={[13.45, 0.02, -5.6]} scale={1.4} leafCount={12} seed={45} showPot={false} />
+      {/* Deep Right Side Garden Plants, Banana Palms & Boundary Shrubs (kept clear of east wall x = 11.51) */}
+      <TropicalPlanter position={[12.75, 0.02, 7.65]} scale={1.05} leafCount={12} seed={6} showPot={false} />
+      <TropicalPlanter position={[12.7, 0.02, 6.15]} scale={0.98} leafCount={10} seed={20} showPot={false} />
+      <TropicalPlanter position={[12.7, 0.02, 4.95]} scale={0.95} leafCount={10} seed={40} showPot={false} />
+      <TropicalPlanter position={[12.7, 0.02, 1.85]} scale={0.98} leafCount={11} seed={41} showPot={false} />
+      <TropicalPlanter position={[12.7, 0.02, -0.35]} scale={1.0} leafCount={11} seed={42} showPot={false} />
+      <TropicalPlanter position={[12.7, 0.02, -2.85]} scale={1.0} leafCount={11} seed={43} showPot={false} />
+      <BananaPlant position={[12.68, 0.02, -3.6]} scale={0.65} seed={62} />
+      <TropicalPlanter position={[12.65, 0.02, 7.8]} scale={0.88} leafCount={11} seed={21} showPot={false} />
+      <TropicalPlanter position={[12.68, 0.02, 5.2]} scale={0.88} leafCount={11} seed={7} showPot={false} />
+      <TropicalPlanter position={[12.68, 0.02, 1.4]} scale={0.88} leafCount={11} seed={8} showPot={false} />
+      <TropicalPlanter position={[12.68, 0.02, -2.4]} scale={0.88} leafCount={12} seed={44} showPot={false} />
+      <TropicalPlanter position={[12.68, 0.02, -5.6]} scale={0.88} leafCount={12} seed={45} showPot={false} />
 
-      {/* Rear Backyard Banana & Tropical Clusters (backside_view.png) */}
-      <BananaPlant position={[10.4, 0.02, -6.2]} scale={1.32} seed={63} />
-      <BananaPlant position={[-0.75, 0.02, -6.8]} scale={1.12} seed={64} />
-      <TropicalPlanter position={[5.6, 0.02, -5.95]} scale={1.25} leafCount={12} seed={9} showPot={false} />
-      <TropicalPlanter position={[9.4, 0.02, -5.95]} scale={1.35} leafCount={12} seed={10} showPot={false} />
+      {/* Rear Backyard Banana, Fern & Tropical Clusters (kept clear of rear wall z = -5.11) */}
+      <BananaPlant position={[10.4, 0.02, -7.65]} scale={1.15} seed={63} />
+      <BananaPlant position={[-1.25, 0.02, -7.5]} scale={0.95} seed={64} />
+      <TropicalFern position={[1.75, 0.02, -7.25]} scale={0.95} seed={101} />
+      <TropicalFern position={[4.75, 0.02, -7.15]} scale={0.95} seed={102} />
+      <TropicalFern position={[12.75, 0.02, 5.45]} scale={0.95} seed={103} />
+      <TropicalFern position={[-0.55, 0.02, 6.85]} scale={0.85} seed={104} />
+      <TropicalFern position={[1.55, 0.02, 9.65]} scale={0.95} seed={105} />
+      <TropicalPlanter position={[5.6, 0.02, -6.75]} scale={1.05} leafCount={12} seed={9} showPot={false} />
+      <TropicalPlanter position={[9.4, 0.02, -6.75]} scale={1.05} leafCount={12} seed={10} showPot={false} />
       <TropicalPlanter position={[0.35, 0.02, -7.45]} scale={1.15} leafCount={10} seed={25} showPot={false} />
       <TropicalPlanter position={[-1.25, 0.02, -8.8]} scale={1.4} leafCount={12} seed={26} showPot={false} />
       <TropicalPlanter position={[12.95, 0.02, -8.5]} scale={1.4} leafCount={12} seed={27} showPot={false} />
@@ -695,8 +824,80 @@ export const TropicalGardenBed: React.FC = () => {
 };
 
 /* ============================================================================
- * 7. SURROUNDING NEIGHBORHOOD PALMS & CANOPY BACKDROP
+ * 7. OVERHEAD DAPPLED-SHADOW CANOPY TREE & NEIGHBORHOOD PALMS
  * ========================================================================== */
+const TropicalCanopyTree: React.FC<{
+  position: [number, number, number];
+  height?: number;
+  seed?: number;
+}> = ({ position, height = 7.4, seed = 200 }) => {
+  const leafGeo = useMemo(() => getBroadLeafGeometry(), []);
+  const leafPBR = useMemo(() => getTropicalLeafTextures(), []);
+  const barkPBR = useMemo(() => getPalmBarkTextures(), []);
+  const crownRef = useRef<THREE.InstancedMesh>(null);
+  const leafCount = 420;
+
+  useLayoutEffect(() => {
+    if (!crownRef.current) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const palette = ['#8ad45b', '#6ab845', '#a6e378', '#5aa339', '#77c44e'];
+    for (let i = 0; i < leafCount; i++) {
+      const cluster = i % 6;
+      const ca = (cluster / 6) * Math.PI * 2 + rand(seed + cluster) * 0.6;
+      const cr = cluster === 0 ? 0.3 : 1.1 + rand(seed + cluster * 3) * 0.85;
+      const cx = Math.cos(ca) * cr;
+      const cz = Math.sin(ca) * cr;
+      const cy = height + (cluster === 0 ? 0.9 : 0.25 + rand(seed + cluster * 5) * 0.65);
+
+      const r = rand(seed + i * 7) * 1.15;
+      const th = rand(seed + i * 11) * Math.PI * 2;
+      const ph = (rand(seed + i * 13) - 0.5) * Math.PI;
+      dummy.position.set(
+        cx + Math.cos(th) * Math.cos(ph) * r,
+        cy + Math.sin(ph) * r * 0.6,
+        cz + Math.sin(th) * Math.cos(ph) * r
+      );
+      dummy.rotation.set(
+        (rand(seed + i * 17) - 0.5) * 1.2,
+        rand(seed + i * 19) * Math.PI * 2,
+        (rand(seed + i * 23) - 0.5) * 0.8
+      );
+      const sc = 0.72 + rand(seed + i * 29) * 0.58;
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      crownRef.current.setMatrixAt(i, dummy.matrix);
+      color.set(palette[i % palette.length]);
+      crownRef.current.setColorAt(i, color);
+    }
+    crownRef.current.instanceMatrix.needsUpdate = true;
+    if (crownRef.current.instanceColor) crownRef.current.instanceColor.needsUpdate = true;
+  }, [height, seed]);
+
+  return (
+    <group position={position}>
+      <mesh position={[0, height * 0.45, 0]} rotation={[0.04, 0, -0.05]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.14, 0.24, height * 0.9, 10]} />
+        <meshStandardMaterial
+          map={barkPBR.map}
+          normalMap={barkPBR.normalMap}
+          roughness={0.92}
+        />
+      </mesh>
+      <instancedMesh ref={crownRef} args={[leafGeo, undefined, leafCount]} castShadow receiveShadow>
+        <meshPhysicalMaterial
+          map={leafPBR.map}
+          normalMap={leafPBR.normalMap}
+          roughnessMap={leafPBR.roughnessMap}
+          roughness={0.42}
+          clearcoat={0.22}
+          side={THREE.DoubleSide}
+        />
+      </instancedMesh>
+    </group>
+  );
+};
+
 export const NeighborhoodCanopy: React.FC = () => {
   const palms: Array<{
     pos: [number, number, number];
@@ -706,11 +907,11 @@ export const NeighborhoodCanopy: React.FC = () => {
     seed: number;
     fs?: number;
   }> = [
-    { pos: [-1.45, 0, 9.8], h: 6.4, lx: 0.65, lz: 0.25, seed: 11, fs: 1.05 },
+    { pos: [-2.2, 0, 10.6], h: 7.2, lx: 0.45, lz: 0.25, seed: 11, fs: 1.0 },
     { pos: [-2.8, 0, 5.4], h: 8.6, lx: 0.8, lz: -0.3, seed: 22, fs: 1.15 },
     { pos: [-2.6, 0, -2.5], h: 7.8, lx: 0.6, lz: 0.3, seed: 28, fs: 1.1 },
-    { pos: [13.5, 0, 5.2], h: 7.4, lx: -0.6, lz: 0.3, seed: 33, fs: 1.1 },
-    { pos: [13.6, 0, -2.4], h: 8.0, lx: -0.5, lz: 0.3, seed: 38, fs: 1.1 },
+    { pos: [13.6, 0, 5.2], h: 8.3, lx: -0.25, lz: 0.25, seed: 33, fs: 1.05 },
+    { pos: [13.6, 0, -2.4], h: 8.6, lx: -0.25, lz: 0.25, seed: 38, fs: 1.05 },
     { pos: [12.6, 0, -8.2], h: 8.4, lx: -0.5, lz: 0.4, seed: 44, fs: 1.15 },
     { pos: [9.5, 0, -9.0], h: 9.0, lx: 0.4, lz: 0.3, seed: 55, fs: 1.15 },
     { pos: [4.2, 0, -9.6], h: 7.8, lx: -0.4, lz: 0.5, seed: 66, fs: 1.05 },
@@ -719,6 +920,10 @@ export const NeighborhoodCanopy: React.FC = () => {
 
   return (
     <group>
+      {/* Sidewalk & Rear Shade Trees casting dappled leaf shadows (front_view.png) */}
+      <TropicalCanopyTree position={[-3.4, 0, 11.4]} height={6.8} seed={211} />
+      <TropicalCanopyTree position={[14.8, 0, -7.2]} height={7.6} seed={212} />
+
       {palms.map((p, idx) => (
         <PalmTree
           key={idx}
@@ -731,9 +936,9 @@ export const NeighborhoodCanopy: React.FC = () => {
         />
       ))}
 
-      <TropicalPlanter position={[6.5, 0.02, -6.5]} scale={2.4} leafCount={14} seed={81} showPot={false} />
-      <TropicalPlanter position={[8.6, 0.02, -6.8]} scale={2.6} leafCount={14} seed={82} showPot={false} />
-      <TropicalPlanter position={[10.8, 0.02, -6.4]} scale={2.3} leafCount={13} seed={83} showPot={false} />
+      <TropicalPlanter position={[6.5, 0.02, -8.5]} scale={2.4} leafCount={14} seed={81} showPot={false} />
+      <TropicalPlanter position={[8.6, 0.02, -8.8]} scale={2.5} leafCount={14} seed={82} showPot={false} />
+      <TropicalPlanter position={[10.8, 0.02, -8.4]} scale={2.3} leafCount={13} seed={83} showPot={false} />
     </group>
   );
 };
