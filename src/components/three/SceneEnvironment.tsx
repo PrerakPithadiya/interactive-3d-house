@@ -22,6 +22,8 @@ const PhotographicFinishShader = {
     tDiffuse: { value: null },
     uVignette: { value: 0.22 },
     uContrast: { value: 1.06 },
+    uClarity: { value: 0.2 },
+    uResolution: { value: new THREE.Vector2(1280, 800) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -34,11 +36,30 @@ const PhotographicFinishShader = {
     uniform sampler2D tDiffuse;
     uniform float uVignette;
     uniform float uContrast;
+    uniform float uClarity;
+    uniform vec2 uResolution;
     varying vec2 vUv;
 
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
       vec3 col = tex.rgb;
+
+      // Subtle DSLR optical micro-clarity (local contrast unsharp mask)
+      vec2 texel = 1.25 / max(uResolution, vec2(1.0));
+      vec3 blur = (
+        texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb +
+        texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb +
+        texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb +
+        texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb
+      ) * 0.25;
+      col += (col - blur) * uClarity;
+      col = max(col, vec3(0.0));
+
+      // Architectural warm sunlit / cool shadow split-toning
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 shadowTone = col * vec3(0.96, 0.99, 1.045);
+      vec3 highlightTone = col * vec3(1.03, 1.01, 0.975);
+      col = mix(shadowTone, highlightTone, smoothstep(0.15, 0.78, luma));
 
       // Gentle photographic S-curve contrast without crushing architectural shadows
       col = mix(col, (col - 0.5) * uContrast + 0.5, 0.45);
@@ -257,8 +278,11 @@ const PostProcessingRig: React.FC<{ isCutaway: boolean }> = ({ isCutaway }) => {
     comp.addPass(smaa);
 
     const lens = new ShaderPass(PhotographicFinishShader);
+    const initDpr = Math.min(window.devicePixelRatio || 1, 2);
     lens.uniforms.uVignette.value = isCutaway ? 0.08 : 0.22;
     lens.uniforms.uContrast.value = isCutaway ? 1.02 : 1.07;
+    lens.uniforms.uClarity.value = isCutaway ? 0.08 : 0.2;
+    lens.uniforms.uResolution.value.set(size.width * initDpr, size.height * initDpr);
     comp.addPass(lens);
 
     const outputPass = new OutputPass();
@@ -290,6 +314,7 @@ const PostProcessingRig: React.FC<{ isCutaway: boolean }> = ({ isCutaway }) => {
     bundle.bloomPass.strength = isCutaway ? 0.035 : 0.085;
     bundle.lensPass.uniforms.uVignette.value = isCutaway ? 0.08 : 0.22;
     bundle.lensPass.uniforms.uContrast.value = isCutaway ? 1.02 : 1.07;
+    bundle.lensPass.uniforms.uClarity.value = isCutaway ? 0.08 : 0.2;
   }, [isCutaway]);
 
   useEffect(() => {
@@ -300,6 +325,7 @@ const PostProcessingRig: React.FC<{ isCutaway: boolean }> = ({ isCutaway }) => {
     bundle.composer.setSize(size.width, size.height);
     bundle.gtaoPass.setSize(size.width, size.height);
     bundle.smaaPass.setSize(size.width * dpr, size.height * dpr);
+    bundle.lensPass.uniforms.uResolution.value.set(size.width * dpr, size.height * dpr);
   }, [size.width, size.height]);
 
   useFrame(() => {
