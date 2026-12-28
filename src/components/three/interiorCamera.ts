@@ -41,6 +41,11 @@ export const INTERIOR_MIN_FOV = 20;
 export const INTERIOR_MAX_FOV = 86;
 export const INTERIOR_ZOOM_MIN = 50;
 export const INTERIOR_ZOOM_MAX = 220;
+export const INTERIOR_REFERENCE_ASPECT = 16 / 9;
+export const INTERIOR_MIN_HFOV = 24;
+export const INTERIOR_MAX_HFOV = 118;
+export const INTERIOR_ABSOLUTE_MIN_VFOV = 14;
+export const INTERIOR_ABSOLUTE_MAX_VFOV = 106;
 
 const GROUND_MIN_Y = 0.55;
 const GROUND_MAX_Y = HOUSE_META.upperElevation - HOUSE_META.slabThickness - 0.35; // 2.75 m
@@ -131,11 +136,11 @@ const INTERIOR_ROOM_ZONES: Record<string, InteriorRoomZone> = {
     floor: 'upper',
     boxes: [
       {
-        minX: 1.95,
-        maxX: 3.85,
+        minX: 2.28,
+        maxX: 3.52,
         minY: UPPER_MIN_Y,
         maxY: UPPER_MAX_Y,
-        minZ: 8.34,
+        minZ: 8.44,
         maxZ: 8.88,
       },
     ],
@@ -327,16 +332,81 @@ export function getInteriorPresetCameraPose(
   return { cameraPos, orbitTarget, arrivalStartPos };
 }
 
+export function clampInteriorFloatZoom(zoom: number): number {
+  return clampVal(zoom, INTERIOR_ZOOM_MIN, INTERIOR_ZOOM_MAX);
+}
+
 export function clampInteriorZoom(zoom: number): number {
   return clampVal(Math.round(zoom), INTERIOR_ZOOM_MIN, INTERIOR_ZOOM_MAX);
 }
 
-export function interiorZoomToFov(zoom: number): number {
-  const safeZoom = clampVal(zoom, INTERIOR_ZOOM_MIN, INTERIOR_ZOOM_MAX);
-  const halfRad = ((INTERIOR_DEFAULT_FOV / 2) * Math.PI) / 180;
-  const fovRad = 2 * Math.atan(Math.tan(halfRad) * (100 / safeZoom));
-  const fovDeg = (fovRad * 180) / Math.PI;
-  return clampVal(fovDeg, INTERIOR_MIN_FOV, INTERIOR_MAX_FOV);
+export function normalizeWheelDeltaY(deltaY: number, deltaMode: number): number {
+  if (deltaMode === 1) return deltaY * 16; // DOM_DELTA_LINE
+  if (deltaMode === 2) return deltaY * 400; // DOM_DELTA_PAGE
+  return deltaY;
+}
+
+export function computeHorizontalFovDeg(
+  verticalFovDeg: number,
+  aspect = INTERIOR_REFERENCE_ASPECT
+): number {
+  const safeAspect = clampVal(aspect, 0.25, 5.0);
+  const vTan = Math.tan(((verticalFovDeg / 2) * Math.PI) / 180);
+  return (2 * Math.atan(safeAspect * vTan) * 180) / Math.PI;
+}
+
+export function interiorZoomToFov(
+  zoom: number,
+  aspect = INTERIOR_REFERENCE_ASPECT
+): number {
+  const safeZoom = clampInteriorFloatZoom(zoom);
+  const safeAspect = clampVal(aspect, 0.35, 4.0);
+  const isReferenceAspect = Math.abs(safeAspect - INTERIOR_REFERENCE_ASPECT) < 1e-6;
+
+  if (isReferenceAspect) {
+    if (safeZoom === 100) return INTERIOR_DEFAULT_FOV;
+    if (safeZoom === INTERIOR_ZOOM_MIN) return INTERIOR_MAX_FOV;
+    if (safeZoom === INTERIOR_ZOOM_MAX) return INTERIOR_MIN_FOV;
+  }
+
+  const aspectScale = Math.sqrt(INTERIOR_REFERENCE_ASPECT / safeAspect);
+  const defaultTanRaw =
+    Math.tan(((INTERIOR_DEFAULT_FOV / 2) * Math.PI) / 180) * aspectScale;
+  const maxTanRaw =
+    Math.tan(((INTERIOR_MAX_FOV / 2) * Math.PI) / 180) * aspectScale;
+  const minTanRaw =
+    Math.tan(((INTERIOR_MIN_FOV / 2) * Math.PI) / 180) * aspectScale;
+
+  const vTanFloor = Math.tan(((INTERIOR_ABSOLUTE_MIN_VFOV / 2) * Math.PI) / 180);
+  const vTanCeil = Math.tan(((INTERIOR_ABSOLUTE_MAX_VFOV / 2) * Math.PI) / 180);
+  const hTanFloor =
+    Math.tan(((INTERIOR_MIN_HFOV / 2) * Math.PI) / 180) / safeAspect;
+  const hTanCeil =
+    Math.tan(((INTERIOR_MAX_HFOV / 2) * Math.PI) / 180) / safeAspect;
+
+  const tanFloor = Math.max(vTanFloor, hTanFloor);
+  const tanCeil = Math.min(vTanCeil, hTanCeil);
+
+  const maxTan = clampVal(maxTanRaw, tanFloor, tanCeil);
+  const minTan = clampVal(minTanRaw, tanFloor, tanCeil);
+  const defaultTan = clampVal(
+    defaultTanRaw,
+    Math.min(maxTan, minTan + 0.05),
+    Math.max(minTan, maxTan - 0.05)
+  );
+
+  if (safeZoom === 100) {
+    return (2 * Math.atan(defaultTan) * 180) / Math.PI;
+  }
+  if (safeZoom < 100) {
+    const t = (100 - safeZoom) / (100 - INTERIOR_ZOOM_MIN);
+    const nextTan = defaultTan + t * (maxTan - defaultTan);
+    return (2 * Math.atan(nextTan) * 180) / Math.PI;
+  }
+
+  const t = (safeZoom - 100) / (INTERIOR_ZOOM_MAX - 100);
+  const nextTan = defaultTan - t * (defaultTan - minTan);
+  return (2 * Math.atan(nextTan) * 180) / Math.PI;
 }
 
 export function doesPlanSegmentCrossWall(
@@ -404,6 +474,154 @@ export function doesPlanSegmentCrossWall(
     if (!inCasedOpening) return true;
   }
   return false;
+}
+
+const UPPER_RIGHT_WALK_CORNERS: CornerRadiusClamp[] = [
+  { cx: 9.85, cz: 5.45, maxRadius: 0.82, signX: 1, signZ: 1 },
+  { cx: 9.85, cz: -3.85, maxRadius: 0.82, signX: 1, signZ: -1 },
+];
+
+const UPPER_WALK_BOXES: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [
+  // Upper-left gallery & Master Bath
+  { minX: 0.6, maxX: 5.25, minZ: -4.85, maxZ: 2.7 },
+  // Master Suite
+  { minX: 1.35, maxX: 5.25, minZ: 2.5, maxZ: 8.3 },
+  // Arch Balcony (railing at z = 9.12; block z > 9.05)
+  { minX: 1.05, maxX: 4.75, minZ: 8.1, maxZ: 9.05 },
+  // Back Balcony (railing at z = -6.39)
+  { minX: 0.85, maxX: 4.9, minZ: -6.12, maxZ: -4.7 },
+  // Upper-right Terrace (sweeping parapet at z = 8.05, unrailed east edge at x = 11.0)
+  { minX: 5.4, maxX: 10.75, minZ: 6.5, maxZ: 7.85 },
+];
+
+const UPPER_RIGHT_WING_BOX = { minX: 5.05, maxX: 10.78, minZ: -4.78, maxZ: 6.7 };
+const UPPER_STAIRWELL_VOID = { minX: 0.4, maxX: 2.6, minZ: -1.0, maxZ: 2.8 };
+
+/** Simple point-vs-wall-segment collision in plan coordinates */
+export function collidesWithWalls(px: number, pz: number, floorY: number): boolean {
+  const floor: FloorId = floorY > 2.5 ? 'upper' : 'ground';
+  const radius = 0.3;
+
+  for (const w of WALLS) {
+    if (w.floor !== floor) continue;
+    const dx = w.x2 - w.x1;
+    const dz = w.z2 - w.z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.001) continue;
+
+    const ux = dx / len;
+    const uz = dz / len;
+    const relX = px - w.x1;
+    const relZ = pz - w.z1;
+
+    const proj = relX * ux + relZ * uz;
+    const perp = Math.abs(-relX * uz + relZ * ux);
+
+    if (proj < -radius || proj > len + radius) continue;
+    if (perp > w.thickness / 2 + radius) continue;
+
+    const inOpening = (w.openings ?? []).some(
+      (op) =>
+        (op.type === 'door' || op.type === 'sliding-door' || op.type === 'cased-opening') &&
+        proj >= op.offset + 0.15 &&
+        proj <= op.offset + op.width - 0.15
+    );
+    if (!inOpening) return true;
+  }
+  return false;
+}
+
+export function pointInWalkFurniture(
+  px: number,
+  pz: number,
+  floor: FloorId,
+  margin = 0.18
+): boolean {
+  for (const item of FURNITURE) {
+    if (item.floor !== floor) continue;
+    if (item.type === 'rug') continue;
+
+    const dx = px - item.x;
+    const dz = pz - item.z;
+    const c = Math.cos(-item.rotationY);
+    const s = Math.sin(-item.rotationY);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (
+      Math.abs(lx) <= item.width / 2 + margin &&
+      Math.abs(lz) <= item.depth / 2 + margin
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isUpperPlanWalkable(px: number, pz: number): boolean {
+  // Exclude open stairwell void (x: 0.6..2.4, z: -0.8..2.6 + walk margin)
+  if (
+    px >= UPPER_STAIRWELL_VOID.minX &&
+    px <= UPPER_STAIRWELL_VOID.maxX &&
+    pz >= UPPER_STAIRWELL_VOID.minZ &&
+    pz <= UPPER_STAIRWELL_VOID.maxZ
+  ) {
+    return false;
+  }
+
+  const inRightWing =
+    px >= UPPER_RIGHT_WING_BOX.minX &&
+    px <= UPPER_RIGHT_WING_BOX.maxX &&
+    pz >= UPPER_RIGHT_WING_BOX.minZ &&
+    pz <= UPPER_RIGHT_WING_BOX.maxZ &&
+    insideCornerClamps(px, pz, UPPER_RIGHT_WALK_CORNERS);
+
+  if (inRightWing) return true;
+
+  return UPPER_WALK_BOXES.some(
+    (b) => px >= b.minX && px <= b.maxX && pz >= b.minZ && pz <= b.maxZ
+  );
+}
+
+export function collidesInWalkMode(px: number, pz: number, floorY: number): boolean {
+  if (collidesWithWalls(px, pz, floorY)) return true;
+
+  const floor: FloorId = floorY > 2.5 ? 'upper' : 'ground';
+  if (pointInWalkFurniture(px, pz, floor, 0.18)) return true;
+
+  if (floor === 'upper') {
+    return !isUpperPlanWalkable(px, pz);
+  }
+
+  // Keep ground-floor walker within site plot boundaries
+  return px < -1.5 || px > 13.5 || pz < -8.5 || pz > 13.0;
+}
+
+export function resolveSafeWalkSpawn(preset: RoomViewPreset): [number, number, number] {
+  const [wx, wy, wz] = preset.walkPos;
+  if (!collidesInWalkMode(wx, wz, wy)) {
+    return [wx, wy, wz];
+  }
+
+  const radii = [0.15, 0.3, 0.45, 0.6, 0.85, 1.15];
+  for (const r of radii) {
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const cx = wx + Math.cos(ang) * r;
+      const cz = wz + Math.sin(ang) * r;
+      if (
+        !collidesInWalkMode(cx, cz, wy) &&
+        !doesPlanSegmentCrossWall(wx, wz, cx, cz, preset.floor, 0.04)
+      ) {
+        return [cx, wy, cz];
+      }
+    }
+  }
+
+  const [px, py, pz] = preset.cameraPos;
+  if (!collidesInWalkMode(px, pz, py)) {
+    return [px, py, pz];
+  }
+  return [wx, wy, wz];
 }
 
 export function pointInSolidFurniture(

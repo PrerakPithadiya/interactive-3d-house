@@ -41,14 +41,13 @@ float archFbm(vec2 p) {
  * organic plaster patch variation to architectural stucco materials.
  */
 export function patchStuccoMaterial(mat: THREE.MeshStandardMaterial): void {
-  mat.customProgramCacheKey = () => 'arch-stucco-weathering-v1';
+  mat.customProgramCacheKey = () => 'arch-stucco-weathering-v2';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vArchWorldPos;
-        varying vec3 vArchWorldNormal;`
+        varying vec3 vArchWorldPos;`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -58,8 +57,7 @@ export function patchStuccoMaterial(mat: THREE.MeshStandardMaterial): void {
           archWp = instanceMatrix * archWp;
         #endif
         archWp = modelMatrix * archWp;
-        vArchWorldPos = archWp.xyz;
-        vArchWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        vArchWorldPos = archWp.xyz;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -67,7 +65,6 @@ export function patchStuccoMaterial(mat: THREE.MeshStandardMaterial): void {
         '#include <common>',
         `#include <common>
         varying vec3 vArchWorldPos;
-        varying vec3 vArchWorldNormal;
         ${GLSL_NOISE_HELPERS}`
       )
       .replace(
@@ -83,8 +80,13 @@ export function patchStuccoMaterial(mat: THREE.MeshStandardMaterial): void {
         vec3 soilTint = vec3(0.84, 0.80, 0.74);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * soilTint, groundBand * (0.45 + 0.35 * splashNoise));
 
-        // Subtle upward-facing ledge weathering & horizontal soffit AO feel
-        float eaveShadow = 1.0 - smoothstep(2.65, 3.15, vArchWorldPos.y) * 0.04;
+        // Localized under-eave ambient occlusion near ground eave (y ~ 2.65..3.15)
+        // and upper roof eave (y ~ 5.8..6.4) without darkening the upper wall body
+        float groundEaveAO =
+          smoothstep(2.65, 3.10, vArchWorldPos.y) * (1.0 - smoothstep(3.12, 3.35, vArchWorldPos.y));
+        float upperEaveAO =
+          smoothstep(5.80, 6.25, vArchWorldPos.y) * (1.0 - smoothstep(6.30, 6.45, vArchWorldPos.y));
+        float eaveShadow = 1.0 - max(groundEaveAO, upperEaveAO) * 0.04;
         diffuseColor.rgb *= eaveShadow;`
       );
   };
@@ -95,7 +97,7 @@ export function patchStuccoMaterial(mat: THREE.MeshStandardMaterial): void {
  * in world space so long masonry walls never show repetitive patterns.
  */
 export function patchBrickMaterial(mat: THREE.MeshStandardMaterial): void {
-  mat.customProgramCacheKey = () => 'arch-brick-variation-v1';
+  mat.customProgramCacheKey = () => 'arch-brick-variation-v2';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -106,7 +108,11 @@ export function patchBrickMaterial(mat: THREE.MeshStandardMaterial): void {
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vec4 brickWp = modelMatrix * vec4(transformed, 1.0);
+        vec4 brickWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          brickWp = instanceMatrix * brickWp;
+        #endif
+        brickWp = modelMatrix * brickWp;
         vBrickWorldPos = brickWp.xyz;`
       );
 
@@ -120,7 +126,9 @@ export function patchBrickMaterial(mat: THREE.MeshStandardMaterial): void {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float clayMacro = archFbm(vec2(vBrickWorldPos.x + vBrickWorldPos.z, vBrickWorldPos.y) * 0.55);
+        float clayPlan = archFbm(vec2(vBrickWorldPos.x, vBrickWorldPos.z) * 0.55);
+        float clayElev = archFbm(vec2(clayPlan * 5.0, vBrickWorldPos.y * 0.55));
+        float clayMacro = mix(clayPlan, clayElev, 0.45);
         float warmShift = (clayMacro - 0.5) * 0.14;
         diffuseColor.rgb *= vec3(1.0 + warmShift, 1.0 + warmShift * 0.5, 1.0 - warmShift * 0.4);`
       );
@@ -132,7 +140,7 @@ export function patchBrickMaterial(mat: THREE.MeshStandardMaterial): void {
  * world-space sunlit meadow patches, clover greens, and subtle soil tones.
  */
 export function patchLawnMaterial(mat: THREE.MeshStandardMaterial): void {
-  mat.customProgramCacheKey = () => 'arch-lawn-macro-v1';
+  mat.customProgramCacheKey = () => 'arch-lawn-macro-v2';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -143,7 +151,11 @@ export function patchLawnMaterial(mat: THREE.MeshStandardMaterial): void {
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vec4 lawnWp = modelMatrix * vec4(transformed, 1.0);
+        vec4 lawnWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          lawnWp = instanceMatrix * lawnWp;
+        #endif
+        lawnWp = modelMatrix * lawnWp;
         vLawnWorldPos = lawnWp.xyz;`
       );
 

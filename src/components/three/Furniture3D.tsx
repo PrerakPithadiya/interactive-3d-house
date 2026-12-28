@@ -392,12 +392,63 @@ const FurnitureItem: React.FC<{
         );
 
       case 'wardrobe':
-      case 'desk':
         return (
           <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
             <boxGeometry args={[w, h, d]} />
             <meshStandardMaterial {...teakProps} />
           </mesh>
+        );
+
+      case 'desk':
+        return (
+          <group>
+            {/* Teak Desktop */}
+            <mesh position={[0, h - 0.022, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w, 0.044, d]} />
+              <meshStandardMaterial {...teakProps} />
+            </mesh>
+            {/* Left Drawer Pedestal */}
+            <mesh position={[-w * 0.34, (h - 0.044) / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w * 0.24, h - 0.044, d - 0.04]} />
+              <meshStandardMaterial {...teakProps} />
+            </mesh>
+            {/* Right Matte-Black Steel Frame Legs */}
+            {[-d * 0.42, d * 0.42].map((lz, idx) => (
+              <mesh key={idx} position={[w * 0.44, (h - 0.044) / 2, lz]} castShadow>
+                <boxGeometry args={[0.04, h - 0.044, 0.04]} />
+                <meshStandardMaterial color="#1f2126" metalness={0.65} roughness={0.35} />
+              </mesh>
+            ))}
+            {/* Office Chair on front (-Z) side facing the desk (+Z) */}
+            <group position={[0.12, 0, -d / 2 - 0.24]}>
+              {/* Swivel Base & Stem */}
+              <mesh position={[0, 0.025, 0]}>
+                <cylinderGeometry args={[0.24, 0.26, 0.03, 5]} />
+                <meshStandardMaterial color="#1f2126" metalness={0.65} roughness={0.35} />
+              </mesh>
+              <mesh position={[0, 0.23, 0]} castShadow>
+                <cylinderGeometry args={[0.025, 0.028, 0.4, 10]} />
+                <meshStandardMaterial color="#1f2126" metalness={0.7} roughness={0.3} />
+              </mesh>
+              {/* Cushioned Seat */}
+              <mesh position={[0, 0.45, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.46, 0.065, 0.44]} />
+                <meshStandardMaterial color="#4e6952" roughness={0.88} />
+              </mesh>
+              {/* Angled Backrest on -Z side */}
+              <mesh position={[0, 0.72, -0.2]} rotation={[-0.1, 0, 0]} castShadow>
+                <boxGeometry args={[0.44, 0.46, 0.06]} />
+                <meshStandardMaterial color="#4e6952" roughness={0.88} />
+              </mesh>
+              {/* Armrests */}
+              {[-0.24, 0.24].map((ax, idx) => (
+                <mesh key={idx} position={[ax, 0.57, -0.02]} castShadow>
+                  <boxGeometry args={[0.04, 0.04, 0.28]} />
+                  <meshStandardMaterial color="#1f2126" metalness={0.5} roughness={0.4} />
+                </mesh>
+              ))}
+            </group>
+          </group>
         );
 
       case 'toilet':
@@ -452,6 +503,7 @@ const FurnitureItem: React.FC<{
                 opacity={0.28}
                 roughness={0.04}
                 clearcoat={1}
+                depthWrite={false}
               />
             </mesh>
             <mesh position={[0, h / 2, d / 2]}>
@@ -462,12 +514,14 @@ const FurnitureItem: React.FC<{
                 opacity={0.28}
                 roughness={0.04}
                 clearcoat={1}
+                depthWrite={false}
               />
             </mesh>
           </group>
         );
 
-      case 'patio-table':
+      case 'patio-table': {
+        const chairRadius = w * 0.56;
         return (
           <group>
             <mesh position={[0, h, 0]} castShadow>
@@ -478,8 +532,37 @@ const FurnitureItem: React.FC<{
               <cylinderGeometry args={[0.04, 0.18, h, 16]} />
               <meshStandardMaterial color="#23252a" metalness={0.5} roughness={0.45} />
             </mesh>
+            {/* 4 Patio Chairs matching PlanView2D CAD layout */}
+            {[0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].map((ang, idx) => (
+              <group
+                key={idx}
+                position={[Math.cos(ang) * chairRadius, 0, Math.sin(ang) * chairRadius]}
+                rotation={[0, Math.PI / 2 - ang, 0]}
+              >
+                <mesh position={[0, 0.43, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[0.38, 0.04, 0.36]} />
+                  <meshStandardMaterial {...teakProps} />
+                </mesh>
+                <mesh position={[0, 0.64, 0.16]} rotation={[0.1, 0, 0]} castShadow>
+                  <boxGeometry args={[0.38, 0.38, 0.035]} />
+                  <meshStandardMaterial {...teakProps} />
+                </mesh>
+                {[
+                  [-0.16, -0.15],
+                  [0.16, -0.15],
+                  [-0.16, 0.15],
+                  [0.16, 0.15],
+                ].map(([lx, lz], li) => (
+                  <mesh key={li} position={[lx, 0.215, lz]} castShadow>
+                    <cylinderGeometry args={[0.014, 0.011, 0.43, 6]} />
+                    <meshStandardMaterial color="#23252a" metalness={0.55} roughness={0.4} />
+                  </mesh>
+                ))}
+              </group>
+            ))}
           </group>
         );
+      }
 
       case 'plant': {
         const plantScale = item.id.startsWith('f-plant-bal') ? 0.36 : 0.54;
@@ -512,7 +595,13 @@ export const BuildingStructureFurniture: React.FC<Furniture3DProps> = ({
         <FurnitureItem
           key={f.id}
           item={f}
-          baseY={f.floor === 'ground' ? 0.05 : HOUSE_META.upperElevation + 0.04}
+          baseY={
+            f.floor === 'ground'
+              ? f.id === 'f-patio'
+                ? 0.04
+                : 0.05
+              : HOUSE_META.upperElevation + 0.04
+          }
           teakPBR={teakPBR}
           terrazzoPBR={terrazzoPBR}
           isEvening={isEvening}
