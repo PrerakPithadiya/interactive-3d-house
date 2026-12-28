@@ -49,9 +49,44 @@ const COMPACT_LABEL_ROOMS = new Set([
   'u-bath-master',
   'u-bath-shared',
   'u-gallery',
+  'u-hall',
 ]);
 
 const SCALE = 52; // SVG pixels per meter
+
+function getPolygonCentroid(points: Array<[number, number]>): [number, number] {
+  let signedArea = 0;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, z0] = points[i];
+    const [x1, z1] = points[(i + 1) % points.length];
+    const cross = x0 * z1 - x1 * z0;
+    signedArea += cross;
+    cx += (x0 + x1) * cross;
+    cz += (z0 + z1) * cross;
+  }
+  signedArea *= 0.5;
+  if (Math.abs(signedArea) < 1e-6) {
+    const sum = points.reduce(
+      (acc, [px, pz]) => [acc[0] + px, acc[1] + pz],
+      [0, 0]
+    );
+    return [sum[0] / points.length, sum[1] / points.length];
+  }
+  return [cx / (6 * signedArea), cz / (6 * signedArea)];
+}
+
+function getRoomLabelPos(r: RoomDef): [number, number] {
+  if (r.labelX !== undefined && r.labelZ !== undefined) {
+    return [r.labelX, r.labelZ];
+  }
+  if (r.polygon && r.polygon.length >= 3) {
+    const [cx, cz] = getPolygonCentroid(r.polygon);
+    return [r.labelX ?? cx, r.labelZ ?? cz];
+  }
+  return [r.labelX ?? r.x + r.width / 2, r.labelZ ?? r.z + r.depth / 2];
+}
 
 function renderWallAndOpenings(wall: WallDef) {
   const dx = wall.x2 - wall.x1;
@@ -68,17 +103,22 @@ function renderWallAndOpenings(wall: WallDef) {
 
   const openings = [...(wall.openings ?? [])].sort((a, b) => a.offset - b.offset);
 
-  // Build solid wall segments between openings
+  const trimForCurvedCorner = wall.material === 'brick';
+  const startCursor = trimForCurvedCorner ? (wall.trimStart3D ?? 0) : 0;
+  const endCursor = len - (trimForCurvedCorner ? (wall.trimEnd3D ?? 0) : 0);
+
+  // Build solid wall segments between openings (respecting 3D curved-corner trims)
   const segments: Array<[number, number]> = [];
-  let cursor = 0;
+  let cursor = startCursor;
   for (const op of openings) {
-    if (op.offset > cursor + 0.005) {
-      segments.push([cursor, op.offset]);
+    const segEnd = Math.min(op.offset, endCursor);
+    if (segEnd > cursor + 0.005) {
+      segments.push([cursor, segEnd]);
     }
     cursor = Math.max(cursor, op.offset + op.width);
   }
-  if (cursor < len - 0.005) {
-    segments.push([cursor, len]);
+  if (cursor < endCursor - 0.005) {
+    segments.push([cursor, endCursor]);
   }
 
   const wallFill =
@@ -234,9 +274,115 @@ function renderOpening(
     );
   }
 
-  // Standard hinged door with CAD swing arc
+  // Standard hinged door with CAD swing arc (swings toward +swingSide * (nx, nz))
   const swingSide = op.swingSide ?? 1;
   const swingDir = op.swingDir ?? 1;
+
+  if (op.isMainEntry) {
+    // Match 3D main entry pivot door (1.02 m left-hinged leaf + 0.42 m glazed sidelight for 1.50 m opening)
+    const leafWidth = op.width * 0.68;
+    const sidelightWidth = op.width * 0.28;
+    const jamb = (op.width - leafWidth - sidelightWidth) / 2;
+
+    const hingeX = sx + ux * jamb;
+    const hingeZ = sz + uz * jamb;
+    const tipClosedX = hingeX + ux * leafWidth;
+    const tipClosedZ = hingeZ + uz * leafWidth;
+    const tipOpenX = hingeX + nx * swingSide * leafWidth;
+    const tipOpenZ = hingeZ + nz * swingSide * leafWidth;
+
+    const sideStartX = tipClosedX;
+    const sideStartZ = tipClosedZ;
+    const sideEndX = ex - ux * jamb;
+    const sideEndZ = ez - uz * jamb;
+
+    const frameT = halfT * 0.6;
+    const r = leafWidth * SCALE;
+    // Arc from tipOpen (+swingSide * n) to tipClosed (+u): clockwise in SVG (+X right, +Y down) when cross < 0
+    const sweepFlag =
+      ux * (nz * swingSide) - uz * (nx * swingSide) < 0 ? 1 : 0;
+
+    return (
+      <g key={op.id}>
+        {/* Left jamb, center mullion, and right jamb */}
+        <line
+          x1={(sx + nx * halfT) * SCALE}
+          y1={(sz + nz * halfT) * SCALE}
+          x2={(sx - nx * halfT) * SCALE}
+          y2={(sz - nz * halfT) * SCALE}
+          stroke="#18181b"
+          strokeWidth={1.3}
+        />
+        <line
+          x1={(sideStartX + nx * halfT) * SCALE}
+          y1={(sideStartZ + nz * halfT) * SCALE}
+          x2={(sideStartX - nx * halfT) * SCALE}
+          y2={(sideStartZ - nz * halfT) * SCALE}
+          stroke="#18181b"
+          strokeWidth={1.3}
+        />
+        <line
+          x1={(ex + nx * halfT) * SCALE}
+          y1={(ez + nz * halfT) * SCALE}
+          x2={(ex - nx * halfT) * SCALE}
+          y2={(ez - nz * halfT) * SCALE}
+          stroke="#18181b"
+          strokeWidth={1.3}
+        />
+        {/* Glazed sidelight outer frame & double glass lines */}
+        <line
+          x1={(sideStartX + nx * halfT) * SCALE}
+          y1={(sideStartZ + nz * halfT) * SCALE}
+          x2={(ex + nx * halfT) * SCALE}
+          y2={(ez + nz * halfT) * SCALE}
+          stroke="#18181b"
+          strokeWidth={1.1}
+        />
+        <line
+          x1={(sideStartX - nx * halfT) * SCALE}
+          y1={(sideStartZ - nz * halfT) * SCALE}
+          x2={(ex - nx * halfT) * SCALE}
+          y2={(ez - nz * halfT) * SCALE}
+          stroke="#18181b"
+          strokeWidth={1.1}
+        />
+        <line
+          x1={(sideStartX + nx * frameT * 0.25) * SCALE}
+          y1={(sideStartZ + nz * frameT * 0.25) * SCALE}
+          x2={(sideEndX + nx * frameT * 0.25) * SCALE}
+          y2={(sideEndZ + nz * frameT * 0.25) * SCALE}
+          stroke="#404040"
+          strokeWidth={0.9}
+        />
+        <line
+          x1={(sideStartX - nx * frameT * 0.25) * SCALE}
+          y1={(sideStartZ - nz * frameT * 0.25) * SCALE}
+          x2={(sideEndX - nx * frameT * 0.25) * SCALE}
+          y2={(sideEndZ - nz * frameT * 0.25) * SCALE}
+          stroke="#404040"
+          strokeWidth={0.9}
+        />
+        {/* Left-hinged pivot door leaf */}
+        <line
+          x1={hingeX * SCALE}
+          y1={hingeZ * SCALE}
+          x2={tipOpenX * SCALE}
+          y2={tipOpenZ * SCALE}
+          stroke="#18181b"
+          strokeWidth={2.0}
+        />
+        {/* Swing arc */}
+        <path
+          d={`M ${tipOpenX * SCALE} ${tipOpenZ * SCALE} A ${r} ${r} 0 0 ${sweepFlag} ${tipClosedX * SCALE} ${tipClosedZ * SCALE}`}
+          fill="none"
+          stroke="#737373"
+          strokeWidth={0.9}
+          strokeDasharray="3 2"
+        />
+      </g>
+    );
+  }
+
   const hingeX = swingDir === 1 ? sx : ex;
   const hingeZ = swingDir === 1 ? sz : ez;
   const tipClosedX = swingDir === 1 ? ex : sx;
@@ -246,7 +392,7 @@ function renderOpening(
 
   const r = op.width * SCALE;
   const sweepFlag =
-    (ux * (nz * swingSide) - uz * (nx * swingSide)) * swingDir > 0 ? 1 : 0;
+    (ux * (nz * swingSide) - uz * (nx * swingSide)) * swingDir < 0 ? 1 : 0;
 
   return (
     <g key={op.id}>
@@ -272,10 +418,11 @@ function renderOpening(
 }
 
 function renderFurnitureCAD(f: FurnitureDef) {
-  const cx = f.x * SCALE;
-  const cz = f.z * SCALE;
+  const isSuv = f.id === 'f-suv';
+  const cx = (isSuv ? 9.25 : f.x) * SCALE;
+  const cz = (isSuv ? 8.62 : f.z) * SCALE;
   const w = f.width * SCALE;
-  const d = f.depth * SCALE;
+  const d = (isSuv ? 3.5 : f.depth) * SCALE;
   const deg = (-f.rotationY * 180) / Math.PI;
 
   const stroke = '#404040';
@@ -343,7 +490,7 @@ function renderFurnitureCAD(f: FurnitureDef) {
       shape = (
         <g>
           <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={1.5} fill={fill} stroke={stroke} strokeWidth={1.1} />
-          {/* Desk chair */}
+          {/* Desk chair on front (-Y / 3D -Z) side so rotationY = Math.PI / 2 places it west of f-desk3 */}
           <rect x={-10} y={-d / 2 - 14} width={20} height={11} rx={3} fill={fill} stroke={stroke} strokeWidth={0.9} />
         </g>
       );
@@ -468,7 +615,11 @@ function renderFurnitureCAD(f: FurnitureDef) {
   }
 
   return (
-    <g key={f.id} transform={`translate(${cx}, ${cz}) rotate(${deg})`}>
+    <g
+      key={f.id}
+      transform={`translate(${cx}, ${cz}) rotate(${deg})`}
+      className="pointer-events-none"
+    >
       {shape}
     </g>
   );
@@ -483,6 +634,7 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
   onJumpToRoom,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 });
   const [svgSize, setSvgSize] = useState({ w: 0, h: 0 });
@@ -490,6 +642,8 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [prevFloor, setPrevFloor] = useState<FloorId>(floor);
+  const [prevZoom, setPrevZoom] = useState<number>(zoom);
   const dragMovedRef = useRef(false);
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
@@ -553,6 +707,17 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
     [containerSize, svgSize, zoom, viewBoxW, viewBoxH]
   );
 
+  if (floor !== prevFloor) {
+    setPrevFloor(floor);
+    setSelectedRoomId(null);
+    setHoveredRoomId(null);
+  }
+
+  if (zoom !== prevZoom) {
+    setPrevZoom(zoom);
+    setPan((prev) => clampPan(prev.x, prev.y, zoom));
+  }
+
   const effectivePan = clampPan(pan.x, pan.y, zoom);
 
   const floorRooms = ROOMS.filter((r) => r.floor === floor);
@@ -576,7 +741,6 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     dragMovedRef.current = false;
-    setIsDragging(true);
     dragRef.current = {
       active: true,
       startX: e.clientX,
@@ -584,15 +748,23 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
       origX: effectivePan.x,
       origY: effectivePan.y,
     };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current.active) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
-    if (Math.hypot(dx, dy) > 4) {
+    if (!dragMovedRef.current) {
+      if (Math.hypot(dx, dy) <= 4) return;
       dragMovedRef.current = true;
+      setIsDragging(true);
+      if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        try {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore if pointer is no longer active
+        }
+      }
     }
     setPan(clampPan(dragRef.current.origX + dx, dragRef.current.origY + dy));
   };
@@ -608,7 +780,19 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
   const handleWheel = (e: React.WheelEvent) => {
     const delta = e.deltaY > 0 ? -10 : 10;
     const nextZoom = Math.min(220, Math.max(50, zoom + delta));
+    setPan((prev) => clampPan(prev.x, prev.y, nextZoom));
     onZoomChange(nextZoom);
+  };
+
+  const handleBackgroundDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target;
+    if (
+      target === containerRef.current ||
+      target === canvasWrapperRef.current ||
+      target === svgRef.current
+    ) {
+      resetView();
+    }
   };
 
   const gridStep = 26 * (zoom / 100);
@@ -621,7 +805,7 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onDoubleClick={resetView}
+      onDoubleClick={handleBackgroundDoubleClick}
       onWheel={handleWheel}
     >
       {/* Infinite architectural paper grid synced to pan & zoom */}
@@ -636,6 +820,7 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
       />
 
       <div
+        ref={canvasWrapperRef}
         className={`w-full h-full flex items-center justify-center ${
           isDragging ? '' : 'transition-transform duration-75'
         }`}
@@ -670,37 +855,101 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
             if (r.floorMaterial === 'tile') fill = '#fafafa';
             const isHovered = hoveredRoomId === r.id;
             const isSelected = selectedRoomId === r.id;
+            const roundedBed3Path =
+              r.id === 'u-bed3'
+                ? `M ${5.2 * SCALE} ${-5.0 * SCALE} L ${9.85 * SCALE} ${-5.0 * SCALE} A ${1.15 * SCALE} ${1.15 * SCALE} 0 0 1 ${11.0 * SCALE} ${-3.85 * SCALE} L ${11.0 * SCALE} ${5.45 * SCALE} A ${1.15 * SCALE} ${1.15 * SCALE} 0 0 1 ${9.85 * SCALE} ${6.6 * SCALE} L ${7.6 * SCALE} ${6.6 * SCALE} L ${7.6 * SCALE} ${3.6 * SCALE} L ${5.2 * SCALE} ${3.6 * SCALE} Z`
+                : null;
+            const polygonPoints =
+              !roundedBed3Path && r.polygon
+                ? r.polygon.map(([px, pz]) => `${px * SCALE},${pz * SCALE}`).join(' ')
+                : null;
+            const handleEnter = () => setHoveredRoomId(r.id);
+            const handleLeave = () => setHoveredRoomId((prev) => (prev === r.id ? null : prev));
+            const handleClick = () => {
+              if (!dragMovedRef.current) {
+                setSelectedRoomId((prev) => (prev === r.id ? null : r.id));
+              }
+            };
+            const handleRoomDoubleClick = (e: React.MouseEvent) => {
+              e.stopPropagation();
+            };
+            const highlightFill = isSelected
+              ? 'rgba(185, 90, 60, 0.09)'
+              : 'rgba(24, 24, 27, 0.04)';
+            const highlightStroke = isSelected ? '#b95a3c' : '#a3a3a3';
+            const highlightStrokeWidth = isSelected ? 1.5 : 0.9;
+
             return (
               <g key={r.id}>
-                <rect
-                  x={r.x * SCALE}
-                  y={r.z * SCALE}
-                  width={r.width * SCALE}
-                  height={r.depth * SCALE}
-                  fill={fill}
-                  stroke="#e5e5e5"
-                  strokeWidth={0.6}
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredRoomId(r.id)}
-                  onMouseLeave={() => setHoveredRoomId((prev) => (prev === r.id ? null : prev))}
-                  onClick={() => {
-                    if (!dragMovedRef.current) {
-                      setSelectedRoomId((prev) => (prev === r.id ? null : r.id));
-                    }
-                  }}
-                />
-                {(isHovered || isSelected) && (
+                {roundedBed3Path ? (
+                  <path
+                    d={roundedBed3Path}
+                    fill={fill}
+                    stroke="#e5e5e5"
+                    strokeWidth={0.6}
+                    className="cursor-pointer"
+                    onMouseEnter={handleEnter}
+                    onMouseLeave={handleLeave}
+                    onClick={handleClick}
+                    onDoubleClick={handleRoomDoubleClick}
+                  />
+                ) : polygonPoints ? (
+                  <polygon
+                    points={polygonPoints}
+                    fill={fill}
+                    stroke="#e5e5e5"
+                    strokeWidth={0.6}
+                    className="cursor-pointer"
+                    onMouseEnter={handleEnter}
+                    onMouseLeave={handleLeave}
+                    onClick={handleClick}
+                    onDoubleClick={handleRoomDoubleClick}
+                  />
+                ) : (
                   <rect
                     x={r.x * SCALE}
                     y={r.z * SCALE}
                     width={r.width * SCALE}
                     height={r.depth * SCALE}
-                    fill={isSelected ? 'rgba(185, 90, 60, 0.09)' : 'rgba(24, 24, 27, 0.04)'}
-                    stroke={isSelected ? '#b95a3c' : '#a3a3a3'}
-                    strokeWidth={isSelected ? 1.5 : 0.9}
-                    className="pointer-events-none"
+                    fill={fill}
+                    stroke="#e5e5e5"
+                    strokeWidth={0.6}
+                    className="cursor-pointer"
+                    onMouseEnter={handleEnter}
+                    onMouseLeave={handleLeave}
+                    onClick={handleClick}
+                    onDoubleClick={handleRoomDoubleClick}
                   />
                 )}
+                {(isHovered || isSelected) &&
+                  (roundedBed3Path ? (
+                    <path
+                      d={roundedBed3Path}
+                      fill={highlightFill}
+                      stroke={highlightStroke}
+                      strokeWidth={highlightStrokeWidth}
+                      className="pointer-events-none"
+                    />
+                  ) : polygonPoints ? (
+                    <polygon
+                      points={polygonPoints}
+                      fill={highlightFill}
+                      stroke={highlightStroke}
+                      strokeWidth={highlightStrokeWidth}
+                      className="pointer-events-none"
+                    />
+                  ) : (
+                    <rect
+                      x={r.x * SCALE}
+                      y={r.z * SCALE}
+                      width={r.width * SCALE}
+                      height={r.depth * SCALE}
+                      fill={highlightFill}
+                      stroke={highlightStroke}
+                      strokeWidth={highlightStrokeWidth}
+                      className="pointer-events-none"
+                    />
+                  ))}
               </g>
             );
           })}
@@ -720,8 +969,11 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
               />
               <line x1={1.6 * SCALE} y1={-6.86 * SCALE} x2={4.8 * SCALE} y2={-6.86 * SCALE} stroke="#525252" strokeWidth={0.8} />
               <line x1={1.6 * SCALE} y1={-6.5 * SCALE} x2={4.8 * SCALE} y2={-6.5 * SCALE} stroke="#525252" strokeWidth={0.8} />
-              <path
-                d={`M ${5.2 * SCALE} ${6.6 * SCALE} L ${5.2 * SCALE} ${10.0 * SCALE} Q ${5.2 * SCALE} ${10.5 * SCALE} ${5.7 * SCALE} ${10.5 * SCALE} L ${11.4 * SCALE} ${10.5 * SCALE} L ${11.4 * SCALE} ${6.6 * SCALE}`}
+              <rect
+                x={5.56 * SCALE}
+                y={6.72 * SCALE}
+                width={(11.82 - 5.56) * SCALE}
+                height={(10.45 - 6.72) * SCALE}
                 fill="none"
                 stroke="#737373"
                 strokeWidth={1.1}
@@ -747,10 +999,10 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
           {floor === 'upper' && (
             <g className="pointer-events-none">
               <rect
-                x={1.2 * SCALE}
+                x={0.82 * SCALE}
                 y={8.2 * SCALE}
-                width={3.4 * SCALE}
-                height={1.2 * SCALE}
+                width={4.16 * SCALE}
+                height={1.0 * SCALE}
                 fill="url(#deckPattern)"
                 stroke="#18181b"
                 strokeWidth={1.4}
@@ -872,12 +1124,67 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
           {/* Walls & Openings */}
           {floorWalls.map((w) => renderWallAndOpenings(w))}
 
+          {/* Upper Floor Curved Brick Corners & Parapets matching 3D geometry */}
+          {floor === 'upper' && (
+            <g className="pointer-events-none">
+              {/* Front-right curved brick corner (center 9.85, 5.45, r = 1.15, t = 0.22) */}
+              <path
+                d={`M ${9.85 * SCALE} ${6.71 * SCALE} A ${1.26 * SCALE} ${1.26 * SCALE} 0 0 0 ${11.11 * SCALE} ${5.45 * SCALE} L ${10.89 * SCALE} ${5.45 * SCALE} A ${1.04 * SCALE} ${1.04 * SCALE} 0 0 1 ${9.85 * SCALE} ${6.49 * SCALE} Z`}
+                fill="#6b3322"
+                stroke="#18181b"
+                strokeWidth={0.8}
+              />
+              {/* Rear-right curved brick corner (center 9.85, -3.85, r = 1.15, t = 0.22) */}
+              <path
+                d={`M ${11.11 * SCALE} ${-3.85 * SCALE} A ${1.26 * SCALE} ${1.26 * SCALE} 0 0 0 ${9.85 * SCALE} ${-5.11 * SCALE} L ${9.85 * SCALE} ${-4.89 * SCALE} A ${1.04 * SCALE} ${1.04 * SCALE} 0 0 1 ${10.89 * SCALE} ${-3.85 * SCALE} Z`}
+                fill="#6b3322"
+                stroke="#18181b"
+                strokeWidth={0.8}
+              />
+              {/* u-terrace sweeping front (x: 4.98..11.0, z: 8.05..8.29) & east edge parapet (x: 11.0, z: 6.71..8.05) */}
+              <polygon
+                points={[
+                  `${4.98 * SCALE},${8.29 * SCALE}`,
+                  `${11.11 * SCALE},${8.29 * SCALE}`,
+                  `${11.11 * SCALE},${6.71 * SCALE}`,
+                  `${10.89 * SCALE},${6.71 * SCALE}`,
+                  `${10.89 * SCALE},${8.05 * SCALE}`,
+                  `${4.98 * SCALE},${8.05 * SCALE}`,
+                ].join(' ')}
+                fill="#18181b"
+                stroke="#18181b"
+                strokeWidth={0.8}
+              />
+              {/* 0.15m end return connecting uw-left-rear-cheek (x=0.6) to uw-left-bay (x=0.45) at z=-3.0 */}
+              <rect
+                x={0.34 * SCALE}
+                y={-3.11 * SCALE}
+                width={0.37 * SCALE}
+                height={0.22 * SCALE}
+                fill="#734729"
+                stroke="#18181b"
+                strokeWidth={0.8}
+              />
+              {/* Left balcony parapet (x=0.6, z=2.6..8.2) rendered as 0.22m wall */}
+              <rect
+                x={0.49 * SCALE}
+                y={2.6 * SCALE}
+                width={0.22 * SCALE}
+                height={5.6 * SCALE}
+                fill="#18181b"
+                stroke="#18181b"
+                strokeWidth={0.8}
+              />
+            </g>
+          )}
+
           {/* Room Labels + Area */}
           {floorRooms.map((r) => {
             const isCompact = COMPACT_LABEL_ROOMS.has(r.id);
-            const area = (r.width * r.depth).toFixed(1);
-            const lx = (r.labelX ?? r.x + r.width / 2) * SCALE;
-            const lz = (r.labelZ ?? r.z + r.depth / 2) * SCALE;
+            const area = (r.areaOverride ?? r.width * r.depth).toFixed(1);
+            const [labelX, labelZ] = getRoomLabelPos(r);
+            const lx = labelX * SCALE;
+            const lz = labelZ * SCALE;
             return (
               <g key={`lbl-${r.id}`} className="pointer-events-none">
                 <text
@@ -964,27 +1271,27 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
                     const next = dim.ticks[i + 1];
                     const mid = ((t + next) / 2) * SCALE;
                     const val = `${(next - t).toFixed(2)} m`;
+                    const lblX = isH ? mid : linePx + dir * 14;
+                    const lblY = isH ? linePx + dir * 11 : mid;
+                    const rot = isH ? undefined : `rotate(-90 ${lblX} ${lblY})`;
                     return (
                       <g key={`lbl-${i}`}>
                         <rect
-                          x={isH ? mid - 18 : linePx + dir * 14 - 16}
-                          y={isH ? linePx + dir * 11 - 6 : mid - 6}
+                          x={lblX - 18}
+                          y={lblY - 6}
                           width={36}
                           height={12}
                           fill="#ffffff"
+                          transform={rot}
                         />
                         <text
-                          x={isH ? mid : linePx + dir * 14}
-                          y={isH ? linePx + dir * 11 : mid}
+                          x={lblX}
+                          y={lblY}
                           textAnchor="middle"
                           dominantBaseline="middle"
                           fontSize={9.5}
                           fill="#404040"
-                          transform={
-                            isH
-                              ? undefined
-                              : `rotate(-90 ${linePx + dir * 14} ${mid})`
-                          }
+                          transform={rot}
                         >
                           {val}
                         </text>
@@ -993,57 +1300,68 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
                   })}
 
                   {/* Overall Total Span */}
-                  {dim.totalSpan && (
-                    <g>
-                      <line
-                        x1={isH ? dim.totalSpan[0] * SCALE : linePx + dir * 26}
-                        y1={isH ? linePx + dir * 24 : dim.totalSpan[0] * SCALE}
-                        x2={isH ? dim.totalSpan[1] * SCALE : linePx + dir * 26}
-                        y2={isH ? linePx + dir * 24 : dim.totalSpan[1] * SCALE}
-                        stroke="#525252"
-                        strokeWidth={0.85}
-                      />
-                      <rect
-                        x={
-                          isH
-                            ? ((dim.totalSpan[0] + dim.totalSpan[1]) / 2) * SCALE - 20
-                            : linePx + dir * 36 - 18
-                        }
-                        y={
-                          isH
-                            ? linePx + dir * 24 - 6
-                            : ((dim.totalSpan[0] + dim.totalSpan[1]) / 2) * SCALE - 6
-                        }
-                        width={40}
-                        height={12}
-                        fill="#ffffff"
-                      />
-                      <text
-                        x={
-                          isH
-                            ? ((dim.totalSpan[0] + dim.totalSpan[1]) / 2) * SCALE
-                            : linePx + dir * 36
-                        }
-                        y={
-                          isH
-                            ? linePx + dir * 24
-                            : ((dim.totalSpan[0] + dim.totalSpan[1]) / 2) * SCALE
-                        }
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        fontSize={10}
-                        fontWeight={600}
-                        fill="#18181b"
-                        transform={
-                          isH
-                            ? undefined
-                            : `rotate(-90 ${linePx + dir * 36} ${((dim.totalSpan[0] + dim.totalSpan[1]) / 2) * SCALE})`
-                        }
-                      >
-                        {(dim.totalSpan[1] - dim.totalSpan[0]).toFixed(2)} m
-                      </text>
-                    </g>
-                  )}
+                  {dim.totalSpan && (() => {
+                    const spanLinePx = isH ? linePx + dir * 24 : linePx + dir * 26;
+                    const spanMid = ((dim.totalSpan[0] + dim.totalSpan[1]) / 2) * SCALE;
+                    const spanTextX = isH ? spanMid : linePx + dir * 36;
+                    const spanTextY = isH ? spanLinePx : spanMid;
+                    const spanRot = isH ? undefined : `rotate(-90 ${spanTextX} ${spanTextY})`;
+                    return (
+                      <g>
+                        <line
+                          x1={isH ? dim.totalSpan[0] * SCALE : spanLinePx}
+                          y1={isH ? spanLinePx : dim.totalSpan[0] * SCALE}
+                          x2={isH ? dim.totalSpan[1] * SCALE : spanLinePx}
+                          y2={isH ? spanLinePx : dim.totalSpan[1] * SCALE}
+                          stroke="#525252"
+                          strokeWidth={0.85}
+                        />
+                        {dim.totalSpan.map((t, i) => {
+                          const tp = t * SCALE;
+                          return (
+                            <g key={`span-tick-${i}`}>
+                              <line
+                                x1={isH ? tp : linePx + dir * 6}
+                                y1={isH ? linePx + dir * 6 : tp}
+                                x2={isH ? tp : spanLinePx + dir * 6}
+                                y2={isH ? spanLinePx + dir * 6 : tp}
+                                stroke="#a3a3a3"
+                                strokeWidth={0.65}
+                              />
+                              <line
+                                x1={(isH ? tp : spanLinePx) - 3.5}
+                                y1={(isH ? spanLinePx : tp) + 3.5}
+                                x2={(isH ? tp : spanLinePx) + 3.5}
+                                y2={(isH ? spanLinePx : tp) - 3.5}
+                                stroke="#18181b"
+                                strokeWidth={1.1}
+                              />
+                            </g>
+                          );
+                        })}
+                        <rect
+                          x={spanTextX - 20}
+                          y={spanTextY - 6}
+                          width={40}
+                          height={12}
+                          fill="#ffffff"
+                          transform={spanRot}
+                        />
+                        <text
+                          x={spanTextX}
+                          y={spanTextY}
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          fontSize={10}
+                          fontWeight={600}
+                          fill="#18181b"
+                          transform={spanRot}
+                        >
+                          {(dim.totalSpan[1] - dim.totalSpan[0]).toFixed(2)} m
+                        </text>
+                      </g>
+                    );
+                  })()}
                 </g>
               );
             })}
@@ -1105,72 +1423,79 @@ export const PlanView2D: React.FC<PlanView2DProps> = ({
         </svg>
       </div>
 
-      {/* Selected Room Inspector Card */}
-      {selectedRoom && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-16 left-6 z-20 w-60 rounded-2xl bg-white/95 backdrop-blur-md p-3.5 shadow-lg border border-black/8 cursor-default"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
-                {selectedRoom.floor === 'ground' ? 'Ground Floor' : 'Upper Floor'}
-              </p>
-              <h3 className="text-[14px] font-semibold text-neutral-900 leading-snug">
-                {selectedRoom.name}
-              </h3>
+      {/* Bottom Overlay Controls: Inspector Card & Reset Pan/Zoom Pill */}
+      {(selectedRoom || isTransformed) && (
+        <div className="pointer-events-none absolute inset-x-4 min-[400px]:inset-x-6 bottom-16 z-20 flex flex-col-reverse items-end gap-2 min-[400px]:flex-row min-[400px]:items-end min-[400px]:justify-between">
+          {selectedRoom ? (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="pointer-events-auto w-full max-w-60 self-start min-[400px]:w-60 rounded-2xl bg-white/95 backdrop-blur-md p-3.5 shadow-lg border border-black/8 cursor-default"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                    {selectedRoom.floor === 'ground' ? 'Ground Floor' : 'Upper Floor'}
+                  </p>
+                  <h3 className="text-[14px] font-semibold text-neutral-900 leading-snug">
+                    {selectedRoom.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRoomId(null)}
+                  className="text-neutral-400 hover:text-neutral-700 text-[15px] leading-none px-1 cursor-pointer"
+                  aria-label="Close room details"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="mt-2.5 grid grid-cols-2 gap-2 text-[11.5px] border-t border-black/5 pt-2">
+                <div>
+                  <span className="text-neutral-400 block text-[10px]">Area</span>
+                  <span className="font-semibold text-neutral-800">
+                    {(selectedRoom.areaOverride ?? selectedRoom.width * selectedRoom.depth).toFixed(1)} m²
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-400 block text-[10px]">Dimensions</span>
+                  <span className="font-semibold text-neutral-800">
+                    {selectedRoom.width.toFixed(1)} × {selectedRoom.depth.toFixed(1)} m
+                  </span>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-neutral-400 block text-[10px]">Flooring</span>
+                  <span className="font-medium text-neutral-700">
+                    {FLOOR_MATERIAL_LABELS[selectedRoom.floorMaterial]}
+                  </span>
+                </div>
+              </div>
+              {selectedPreset && onJumpToRoom && (
+                <button
+                  type="button"
+                  onClick={() => onJumpToRoom(selectedPreset.id)}
+                  className="mt-3 w-full rounded-xl bg-neutral-900 text-white text-[11.5px] font-medium py-1.5 hover:bg-neutral-800 transition-colors cursor-pointer"
+                >
+                  View in Interior →
+                </button>
+              )}
             </div>
+          ) : (
+            <div />
+          )}
+
+          {isTransformed && (
             <button
               type="button"
-              onClick={() => setSelectedRoomId(null)}
-              className="text-neutral-400 hover:text-neutral-700 text-[15px] leading-none px-1 cursor-pointer"
-              aria-label="Close room details"
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={resetView}
+              className="pointer-events-auto shrink-0 rounded-full bg-white/95 backdrop-blur-md px-3 py-1 text-[11.5px] font-medium text-neutral-700 shadow-sm border border-black/8 hover:bg-neutral-50 cursor-pointer"
             >
-              ×
-            </button>
-          </div>
-          <div className="mt-2.5 grid grid-cols-2 gap-2 text-[11.5px] border-t border-black/5 pt-2">
-            <div>
-              <span className="text-neutral-400 block text-[10px]">Area</span>
-              <span className="font-semibold text-neutral-800">
-                {(selectedRoom.width * selectedRoom.depth).toFixed(1)} m²
-              </span>
-            </div>
-            <div>
-              <span className="text-neutral-400 block text-[10px]">Dimensions</span>
-              <span className="font-semibold text-neutral-800">
-                {selectedRoom.width.toFixed(1)} × {selectedRoom.depth.toFixed(1)} m
-              </span>
-            </div>
-            <div className="col-span-2">
-              <span className="text-neutral-400 block text-[10px]">Flooring</span>
-              <span className="font-medium text-neutral-700">
-                {FLOOR_MATERIAL_LABELS[selectedRoom.floorMaterial]}
-              </span>
-            </div>
-          </div>
-          {selectedPreset && onJumpToRoom && (
-            <button
-              type="button"
-              onClick={() => onJumpToRoom(selectedPreset.id)}
-              className="mt-3 w-full rounded-xl bg-neutral-900 text-white text-[11.5px] font-medium py-1.5 hover:bg-neutral-800 transition-colors cursor-pointer"
-            >
-              View in Interior →
+              Reset view
             </button>
           )}
         </div>
-      )}
-
-      {/* Reset Pan/Zoom Pill */}
-      {isTransformed && (
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={resetView}
-          className="absolute bottom-16 right-6 z-20 rounded-full bg-white/95 backdrop-blur-md px-3 py-1 text-[11.5px] font-medium text-neutral-700 shadow-sm border border-black/8 hover:bg-neutral-50 cursor-pointer"
-        >
-          Reset view
-        </button>
       )}
     </div>
   );
