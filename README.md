@@ -34,10 +34,11 @@ npm install
 npm run dev
 ```
 
-Run tests, lint, and build for production:
+Run tests, typecheck, lint, and build for production:
 
 ```bash
 npm test
+npm run typecheck
 npm run lint
 npm run build
 ```
